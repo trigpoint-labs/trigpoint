@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trigpoint-disc"
+version = "0.1.0"
+description = "The Trigpoint disc: an AI agent's portable papers, growth and record, with a checker anyone can run"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+trigpoint-disc = "trigpoint_disc.cli:main"
+trigpoint-verify = "trigpoint_disc.verify:main"
+trigpoint-witness = "trigpoint_disc.witness:main"
+trigpoint-leakprobe = "trigpoint_disc.leakprobe:main"
+
+[tool.setuptools]
+packages = ["trigpoint_disc", "trigpoint_disc.profiles"]

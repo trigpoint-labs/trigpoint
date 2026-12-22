@@ -1,0 +1,12 @@
+{"server": "slack",
+ "hosts": ["slack.com"],
+ "source": "the broker's own Slack connector, trigpoint_broker/connectors/slack_mcp.py",
+ "note": "A channel is named by its ID (C..., G..., D...), never its name: slack:<channel id>. list_channels and get_user name no place; what they and read_channel return was written by others.",
+ "tools": {
+  "list_channels":  {"reaches_paths": false, "class": "read",   "dest": [], "outside": 1, "known": ["cursor", "include_private", "limit"]},
+  "get_user":       {"reaches_paths": false, "class": "read",   "dest": [], "outside": 1, "known": ["user"]},
+  "read_channel":   {"reaches_paths": false, "class": "read",   "dest": ["slack:{channel}"], "outside": 1,
+                    "known": ["cursor", "latest", "limit", "oldest"]},
+  "add_reaction":   {"reaches_paths": false, "class": "write",  "dest": ["slack:{channel}"], "known": ["name", "timestamp"]},
+  "post_message":   {"reaches_paths": false, "class": "send",   "dest": ["slack:{channel}"], "known": ["text", "thread_ts"]},
+  "delete_message": {"reaches_paths": false, "class": "delete", "dest": ["slack:{channel}"], "known": ["ts"]}}}

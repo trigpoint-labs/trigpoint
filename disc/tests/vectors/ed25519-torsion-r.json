@@ -1,0 +1,15 @@
+{
+ "about": "SPEC.md SIG-1: a key of order L, and a signature whose R is rB + T with T of order 8. The cofactorless check (encode [S]B - [k]A and compare with R) refuses it; the cofactored equation [8][S]B = [8]R + [8][k]A accepts it. Made by this repository from a published string (the seed is SHA-256 of seed_label, a test key only): r is RFC 8032's nonce for the message, R = [r]B + T, k = SHA-512(R || A || M) mod L, S = r + k*a mod L.",
+ "seed_label": "trigpoint disc ed25519 torsion vector test seed",
+ "key_name": "torsion-vector",
+ "public_key": "c9f43bcc2236c84792f04a9b7f7f149f3c034ead0ed4b198b8502dd1d6b63be0",
+ "torsion_point": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+ "message": "616e2052207769746820612070617274206f66206f7264657220380a",
+ "signature": "cd571806a12c94c42ff23463f6ffcccba0d5a229d03d222ed7563fac9eeb2bb425f6a4a40e8e0f3cb2ded3382c27adce83845e1955720c7794a251b3d0f6a106",
+ "honest_signature": "88ee73b80778494b0dbf9138157f73f53f5745bfc0dcfe28833c0809f54b451aac2ddc1ebc85cc1106b38556c909b008dd8b7727e0487b38ca365eace0a37500",
+ "expect": {
+  "cofactorless": "refuse",
+  "cofactored": "accept",
+  "honest_signature": "accept"
+ }
+}

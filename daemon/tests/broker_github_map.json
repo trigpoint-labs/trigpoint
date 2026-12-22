@@ -1,0 +1,251 @@
+{
+ "server": "github",
+ "source": "github/github-mcp-server 9b7b2007fe2062f6ecc4e39b25404eac60f5f5da, pkg/github/__toolsnaps__ (tools/make_github_map.py); the entries these tests use, copied (tests/broker_github_map.json)",
+ "tools": {
+  "create_branch": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "branch",
+    "from_branch"
+   ],
+   "reaches_paths": true
+  },
+  "create_issue": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}",
+    "github:{parent_owner?}/{parent_repo?}"
+   ],
+   "hide": 1,
+   "known": [
+    "parent_issue_number",
+    "title"
+   ],
+   "partial": "refuse",
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "create_or_update_file": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}/{+path}"
+   ],
+   "known": [
+    "branch",
+    "content",
+    "message",
+    "sha"
+   ],
+   "note": "judged at the path it writes: a folder's to entry admits it inside that folder only; the repo's own entry admits every path in the repo",
+   "reaches_paths": true,
+   "unnamed": {
+    "keep": 1,
+    "when_set": [
+     "allow_symlink_write"
+    ],
+    "why": "allow_symlink_write retargets a symbolic link, so where the link then reaches isn't the path the call names"
+   }
+  },
+  "delete_file": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}/{+path}"
+   ],
+   "known": [
+    "branch",
+    "message"
+   ],
+   "note": "judged at the path it deletes: a folder's to entry admits it inside that folder only; the repo's own entry admits every path in the repo",
+   "reaches_paths": true
+  },
+  "delete_repository": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1
+  },
+  "fork_repository": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}",
+    "github:{organization|@account}/{repo}"
+   ],
+   "reaches_paths": true
+  },
+  "get_commit": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "detail",
+    "page",
+    "perPage",
+    "sha"
+   ],
+   "outside": 1,
+   "reaches_paths": true
+  },
+  "get_file_blame": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "end_line",
+    "perPage",
+    "ref",
+    "start_line"
+   ],
+   "outside": 1,
+   "plain": [
+    "path"
+   ]
+  },
+  "get_file_contents": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "fields",
+    "ref",
+    "sha"
+   ],
+   "outside": 1,
+   "plain": [
+    "path"
+   ],
+   "reaches_paths": true
+  },
+  "issue_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "issue_number",
+    "page",
+    "perPage"
+   ],
+   "outside": 1,
+   "reaches_paths": false,
+   "unnamed": {
+    "keep": 1,
+    "unless": {
+     "method": [
+      "get",
+      "get_comments",
+      "get_labels"
+     ]
+    },
+    "why": "get_sub_issues and get_parent return other issues, which may be in another repo"
+   }
+  },
+  "list_commits": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "author",
+    "fields",
+    "page",
+    "perPage",
+    "sha",
+    "since",
+    "until"
+   ],
+   "outside": 1,
+   "plain": [
+    "path"
+   ],
+   "reaches_paths": true
+  },
+  "list_issues": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "after",
+    "direction",
+    "field_filters[].field_name",
+    "field_filters[].value",
+    "fields",
+    "labels",
+    "orderBy",
+    "perPage",
+    "since",
+    "state"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "merge_pull_request": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "commit_message",
+    "commit_title",
+    "expectedHeadSha",
+    "merge_method",
+    "pullNumber"
+   ],
+   "reaches_paths": true
+  },
+  "pull_request_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "after",
+    "method",
+    "page",
+    "perPage",
+    "pullNumber"
+   ],
+   "outside": 1,
+   "reaches_paths": true
+  },
+  "push_files": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}/{+files[].path}"
+   ],
+   "known": [
+    "branch",
+    "files[].content",
+    "message"
+   ],
+   "note": "judged at each file's path, never at the repo: a to entry of a folder (github:OWNER/REPO/docs/* or github:OWNER/REPO/docs) admits a push whose every file is inside it, and a push with any file outside it is refused; the repo's own entry (github:OWNER/REPO) admits every path in the repo. Takes 20 files at most (each is a place); push more in several calls",
+   "reaches_paths": true
+  },
+  "update_pull_request_branch": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "expectedHeadSha",
+    "pullNumber"
+   ],
+   "reaches_paths": true,
+   "unnamed": {
+    "keep": 1,
+    "why": "it merges the base branch into the pull request's head branch, which for a pull request from a fork is in that fork, in another account the call doesn't name"
+   }
+  }
+ },
+ "unmapped": "hide"
+}

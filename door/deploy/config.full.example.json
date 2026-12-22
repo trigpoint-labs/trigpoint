@@ -1,0 +1,27 @@
+{
+  "dir": "/var/lib/trigpoint-door",
+  "host": "127.0.0.1",
+  "port": 8787,
+  "mode": "watch",
+  "upstreams": {
+    "openai":    {"base": "https://openrouter.ai/api/v1", "key_file": "/var/lib/trigpoint-door/upstream.key", "auth": "bearer"},
+    "anthropic": {"base": "https://api.anthropic.com/v1", "key_file": "/var/lib/trigpoint-door/anthropic.key", "auth": "x-api-key"}
+  },
+  "agents": {
+    "my-agent": {
+      "pass_sha256": "<sha256 of the pass you give the harness>",
+      "brain": {
+        "allow": ["<model id>"],
+        "pins": {"temperature": {"max": 1.0}, "max_out": {"max": 8000}},
+        "probes": {"file": "/var/lib/trigpoint-door/probes.json", "model": "<model id>", "every_s": 86400,
+                   "params": {"temperature": 0, "max_tokens": 32}, "drift_pause": 0.5}
+      },
+      "jobs": {"default": {"progress": {"files": ["out/"]},
+                           "envelope": {"learning_cost_usd": 2.0, "learning_decisions": 300, "learning_secs": 3600}}},
+      "envelope": {"per_call_out": 8000, "per_day_usd": 5, "per_day_calls": 2000}
+    }
+  },
+  "alert_sink": "/var/lib/trigpoint-door/alerts_out.jsonl",
+  "seat_idle_s": 1800,
+  "run_gap_s": 600
+}

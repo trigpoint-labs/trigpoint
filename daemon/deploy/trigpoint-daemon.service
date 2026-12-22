@@ -1,0 +1,42 @@
+# /etc/systemd/system/trigpoint-daemon.service (root, 0644)
+[Unit]
+Description=Trigpoint daemon
+# never without the wall: the agent could reach the local page (J8 item 1). The table is the broker's
+# deploy/wall.nft, loaded by trigpoint-wall.service (the broker's DEPLOY.md)
+Requires=trigpoint-wall.service
+After=trigpoint-wall.service
+StartLimitIntervalSec=0
+
+[Service]
+User=trigpoint
+Group=trigpoint
+Environment=TRIGPOINT_DISC=/opt/trigpoint-disc
+ExecStartPre=+/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check table
+ExecStart=/usr/bin/python3 -I /opt/trigpoint-daemon/bin/trigpoint-daemon serve --place /srv/trigpoint-daemon/place \
+    --log-key /srv/trigpoint-daemon/log.key --state /srv/trigpoint-daemon/state --port 781 --agent-port 782
+# 781 and 782 are under 1024: only it may hold them, so the agent's user can't while it is down
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# its memory holds the log key, answer.key and broker.token: no core file (J8 item 11; it also marks itself not
+# dumpable as it starts)
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateIPC=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/trigpoint-daemon
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+# not walled: it sends web pushes and reaches the relay itself (DNS included), and the wall's agent rows keep the
+# agent from its page port; no namespaces, no bus
+RestrictNamespaces=yes
+InaccessiblePaths=-/run/dbus -/var/run/dbus -/run/snapd.socket
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

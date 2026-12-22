@@ -1,0 +1,671 @@
+{
+ "about": "The install docs' blocks the Mac VM's install uses, and how: see make_steps.py",
+ "steps": [
+  {
+   "id": "door_1",
+   "doc": "door/README.md",
+   "first": "apt-get update && apt-get install -y python3 git nftables curl nodejs npm",
+   "sha256": "b882a81ea2e5105db810fbfb121a6f92f2b63b3e67883cc25d7a95302c10ab6d",
+   "use": "run",
+   "subst": [
+    [
+     "git clone https://github.com/trigpoint-labs/trigpoint.git /opt/trigpoint",
+     "install -d -m 0755 /opt/trigpoint && tar -x --no-same-owner -C /opt/trigpoint -f \"$TP_RELEASE_TAR\""
+    ]
+   ],
+   "why": "step 1; the release comes from the Mac as a tarball, not a clone"
+  },
+  {
+   "id": "door_2",
+   "doc": "door/README.md",
+   "first": "export PATH=\"$HOME/trigpoint/disc/bin:$PATH\"     # where you cloned the trigpoint repository",
+   "sha256": "c97490d9421f84919b8dc1ef5b16f35c203c031f674484f1cd5e73581725640a",
+   "use": "mac",
+   "subst": [
+    [
+     "\"$HOME/trigpoint/disc/bin:$PATH\"",
+     "\"$TP_TREE/disc/bin:$PATH\""
+    ]
+   ],
+   "why": "step 2, on the owner's own machine: the Mac"
+  },
+  {
+   "id": "door_2_out",
+   "doc": "door/README.md",
+   "first": "result: consistent-unwitnessed",
+   "sha256": "5d527499ce3d8cd9722fa647f373b960c86e6c871fe9327aa514a19a467a0ec9",
+   "use": "skip",
+   "why": "the output step 2 prints: trigpoint-vm checks for it"
+  },
+  {
+   "id": "door_3",
+   "doc": "door/README.md",
+   "first": "install -d -m 0755 -o root -g root /srv/trigpoint-daemon",
+   "sha256": "0fd091a704f84d93d2c7f80fcf0ff096257dccd18aa0aa4a431e5c76ecf90e0e",
+   "use": "run",
+   "why": "step 3"
+  },
+  {
+   "id": "door_4a",
+   "doc": "door/README.md",
+   "first": "install -m 0400 -o door -g door /srv/trigpoint-daemon/state/door.token /etc/trigpoint-door/daemon.token",
+   "sha256": "da0c4232e651c072378650706f08b1b2858b88ebef0b08f3969bd05c192267ca",
+   "use": "run",
+   "why": "step 4"
+  },
+  {
+   "id": "door_4key",
+   "doc": "door/README.md",
+   "first": "(IFS= read -rs -p 'model key: ' k || [ -n \"$k\" ]; printf '%s' \"$k\" > /var/lib/trigpoint-door/anthropic.key; unset k)",
+   "sha256": "0e2efeb097aeeb1cba30f9709733d17d2811f0397d6646b9191d5eea9bdf9def",
+   "use": "run",
+   "why": "step 4: the key comes from the Mac's hidden prompt on this line's input"
+  },
+  {
+   "id": "door_4pass",
+   "doc": "door/README.md",
+   "first": "AGENT=my-agent MODEL=claude-sonnet-5-5",
+   "sha256": "3fec42756e3c0b0e06b22d5fd65fe8a3a255b43d009d4695bdd99b6e67a290ba",
+   "use": "run",
+   "subst": [
+    [
+     "AGENT=my-agent MODEL=claude-sonnet-5-5",
+     "AGENT=\"$TP_AGENT\" MODEL=\"$TP_MODEL\""
+    ]
+   ],
+   "why": "step 4: the agent's name and model from trigpoint-vm's flags"
+  },
+  {
+   "id": "door_4b",
+   "doc": "door/README.md",
+   "first": "python3 -I -c '",
+   "sha256": "818b66ef04faebe3fe6a67a25d49df48176924ebd8a3841e288705cb44f52489",
+   "use": "run",
+   "why": "step 4b, with --openrouter only"
+  },
+  {
+   "id": "door_4b_call",
+   "doc": "door/README.md",
+   "first": "runuser -u agent -- sh -c '. /etc/trigpoint/agent/door.env; curl -s \"$OPENAI_BASE_URL/chat/completions\" \\",
+   "sha256": "36ddd9591a460db292fccbb413b90b47fd761f47f65a492886ff5bf40c27b5e4",
+   "use": "test",
+   "why": "a model call on the owner's key: the Mac test's, with --openrouter"
+  },
+  {
+   "id": "door_4c",
+   "doc": "door/README.md",
+   "first": "install -m 0644 /opt/trigpoint-daemon/deploy/60-trigpoint-egress.conf /etc/sysctl.d/60-trigpoint-egress.conf",
+   "sha256": "b75605f61e2eca6da7af6701344dcc52b4d35a2d5fb975cadcb63ac2d609df75",
+   "use": "run",
+   "why": "step 4c: the allowlist's egress proxy"
+  },
+  {
+   "id": "door_4c_import",
+   "doc": "door/README.md",
+   "first": "/opt/trigpoint-daemon/bin/trigpoint-daemon allowlist import --claude-code /home/agent \\",
+   "sha256": "d2b2d41106fc524697bbf6164659c18ddd3c885f3206a2248bd51d707f914982",
+   "use": "owner",
+   "why": "the list is proposed from the owner's own setup: trigpoint-vm allowlist import (or up --allowlist-from) runs the import on the Mac and proposes in the VM"
+  },
+  {
+   "id": "door_5npm",
+   "doc": "door/README.md",
+   "first": "npm install -g @anthropic-ai/claude-code",
+   "sha256": "614993a40d162025c17bc5af6f0a7e71cac9be0b7b36b5418932db41ca0b0a41",
+   "use": "run",
+   "why": "step 5 (with the broker, its step 12)"
+  },
+  {
+   "id": "door_5run",
+   "doc": "door/README.md",
+   "first": "runuser -u agent -- sh -c 'set -a; . /etc/trigpoint/agent/door.env; . /etc/trigpoint/agent/egress.env; set +a; cd; M='\"$MODEL\"'",
+   "sha256": "7d83f9214df349abb03a1bd828aaf5ecd7c97c016ec938eab22ddfa1634d01a8",
+   "use": "test",
+   "why": "a model call on the owner's key: the Mac test makes it"
+  },
+  {
+   "id": "check_1",
+   "doc": "door/README.md",
+   "first": "systemctl is-active trigpoint-door-wall trigpoint-daemon trigpoint-door trigpoint-egress",
+   "sha256": "2ff29faecb5384e78f415abebd27567828325c830c26372586e55d804f9589f9",
+   "use": "test",
+   "why": "Check it's working"
+  },
+  {
+   "id": "check_1b",
+   "doc": "door/README.md",
+   "first": "for h in not-signed.example 127.0.0.1:784; do",
+   "sha256": "fa0f2d675b28346ff4a590c38e27cf897a7b351c979d783559fb458f3a584daa",
+   "use": "test",
+   "why": "the daemon refuses, through the proxy over HTTPS, a host the allowlist doesn't name and the door's own address"
+  },
+  {
+   "id": "check_2",
+   "doc": "door/README.md",
+   "first": "ls -l /var/lib/trigpoint-door/anthropic.key        # -rw------- door door",
+   "sha256": "8e512604c463027286de82079fa5e89b8124f6809ea68ca25f054009c1bf09c3",
+   "use": "test",
+   "why": "Check it's working"
+  },
+  {
+   "id": "check_3",
+   "doc": "door/README.md",
+   "first": "runuser -u agent -- sh -c '. /etc/trigpoint/agent/door.env; curl -s \"$ANTHROPIC_BASE_URL/v1/messages\" \\",
+   "sha256": "2a031a06c5189bd2085917eb600ea1f2d936731ac08bdcf626554334c635a347",
+   "use": "test",
+   "why": "Check it's working: one call through the door"
+  },
+  {
+   "id": "check_4",
+   "doc": "door/README.md",
+   "first": "runuser -u door -- /opt/trigpoint-door/src/bin/trigpoint-door /var/lib/trigpoint-door verify",
+   "sha256": "3acf586e4567a951bdc1f1163faa98d56530f807f533ffa01950da81bbfae414",
+   "use": "test",
+   "why": "Check it's working"
+  },
+  {
+   "id": "check_5",
+   "doc": "door/README.md",
+   "first": "runuser -u trigpoint -- env TRIGPOINT_DISC=/opt/trigpoint-disc /opt/trigpoint-daemon/bin/trigpoint-daemon \\",
+   "sha256": "ccb59da3050fd169300cbad3d8a402b55c897f5aa5b84e202acd150412078a3f",
+   "use": "test",
+   "why": "Check it's working: a pause, and the lift's decision"
+  },
+  {
+   "id": "check_6",
+   "doc": "door/README.md",
+   "first": "python3 -I -c '",
+   "sha256": "59e7d86eb1f8f411635e6377ba0ac0d2b8169364d82633b978fd9da0e8e2506c",
+   "use": "mac",
+   "occurrence": 1,
+   "subst": [
+    [
+     "\"$HOME/trigpoint/disc\"",
+     "\"$TP_TREE/disc\""
+    ]
+   ],
+   "why": "Check it's working: the lift signed on the owner's machine, the Mac"
+  },
+  {
+   "id": "check_7",
+   "doc": "door/README.md",
+   "first": "install -m 0644 /root/lift.approval.json /srv/trigpoint-daemon/state/lift.approval.json",
+   "sha256": "1aba8a13f9f30819a3a1a999c782d5a865df85924b01abe4dc81d06ac5751f8d",
+   "use": "test",
+   "why": "Check it's working: the signed lift recorded"
+  },
+  {
+   "id": "check_7a",
+   "doc": "door/README.md",
+   "first": "runuser -u trigpoint -- env TRIGPOINT_DISC=/opt/trigpoint-disc /opt/trigpoint-daemon/bin/trigpoint-daemon \\",
+   "occurrence": 1,
+   "sha256": "b859533682968d854836091633a911360aa1fe0825a7cb45f17cef79968ef8d5",
+   "use": "test",
+   "why": "Check it's working: a host proposed for the allowlist, and its decision"
+  },
+  {
+   "id": "check_7b",
+   "doc": "door/README.md",
+   "first": "\"$HOME/trigpoint/disc/bin/trigpoint-disc\" approve allowlist.decision.json --key keys/owner.key --out allowlist.approval.json",
+   "sha256": "ad9d007bec31cc563bb588bf0a9ff688ce7ce720dc636087b63f8cce8a409dc5",
+   "use": "mac",
+   "subst": [
+    [
+     "\"$HOME/trigpoint/disc/bin/trigpoint-disc\"",
+     "\"$TP_TREE/disc/bin/trigpoint-disc\""
+    ]
+   ],
+   "why": "Check it's working: the host signed on the owner's machine, the Mac"
+  },
+  {
+   "id": "check_7c",
+   "doc": "door/README.md",
+   "first": "install -m 0644 /root/allowlist.approval.json /srv/trigpoint-daemon/state/allowlist.approval.json",
+   "sha256": "bbfa701009b7563c2db8f9cabce39e3f0e8b4459f10f15754cdfff023199fd4a",
+   "use": "test",
+   "why": "Check it's working: the signed host recorded, and reached through the proxy"
+  },
+  {
+   "id": "check_8",
+   "doc": "door/README.md",
+   "first": "systemctl stop trigpoint-daemon",
+   "sha256": "01e10aa63398aee2a473795022546b47276dcd136d84e5a6ef1156d6def5a2a8",
+   "use": "test",
+   "why": "Check it's working: the record checked"
+  },
+  {
+   "id": "hook_generic",
+   "doc": "daemon/README.md",
+   "first": "install -m 0440 -o root -g AGENTGROUP STATE/tools.token /etc/trigpoint/agent/tools.token",
+   "sha256": "b0eb5ff1e7e60ba170c7353d3f78dc95ce48fd45be30e5c5409f173107d055d1",
+   "use": "skip",
+   "why": "the hook's install in general form (AGENTGROUP, STATE); the no-broker box's own lines below it (hook) are the ones run"
+  },
+  {
+   "id": "hook",
+   "doc": "daemon/README.md",
+   "first": "install -m 0440 -o root -g agent /srv/trigpoint-daemon/state/tools.token /etc/trigpoint/agent/tools.token",
+   "sha256": "9e35ac72a8ee7bcffa6bfecefb7782ac34b0fe77890f83481d79521103b32862",
+   "use": "run",
+   "why": "the door's README step 5 points here for the hook: the no-broker box's lines (the token copy, the settings written to .new and moved), word for word"
+  },
+  {
+   "id": "standby_keys",
+   "doc": "daemon/README.md",
+   "first": "trigpoint-disc keygen --disc NAME --out standby --role approver --kind es256   # standby.key and standby.pub",
+   "sha256": "b62e4cd8d9722531a6b99f18f073b72ba7b24b79a3b5d29903e0c142af62ef8f",
+   "use": "skip",
+   "why": "a standby approver is optional and the owner's"
+  },
+  {
+   "id": "tools_example",
+   "doc": "daemon/README.md",
+   "first": "\"tools\": {\"own\": [\"github:acme\"],",
+   "sha256": "2134740089c5aa7ebc6f13f1e598936046382c7806e6affe43c56157b6a1d2a2",
+   "use": "skip",
+   "why": "an example of the limits' form"
+  },
+  {
+   "id": "d_place",
+   "doc": "daemon/DEPLOY.md",
+   "first": "# on the owner's machine: the owner key and the log key, then the place with the first signed limits (the tool",
+   "sha256": "db0a268e46b1d5a018afba1a1413cf85981bf0d9244b3f75557208225fb265f0",
+   "use": "skip",
+   "when": "broker",
+   "why": "the door's README steps 2 and 3 made the place"
+  },
+  {
+   "id": "d_unit",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -m 0644 /opt/trigpoint-daemon/deploy/trigpoint-daemon.service /etc/systemd/system/",
+   "sha256": "605d53f7a0c95c528d90e504db21480151fda90e5c437f8b58222c32dfc9e911",
+   "use": "run",
+   "when": "broker",
+   "why": "Install, in order, step 7: the daemon's unit, whole (open is the next block, by hand)"
+  },
+  {
+   "id": "d_open",
+   "doc": "daemon/DEPLOY.md",
+   "first": "sudo -u trigpoint env TRIGPOINT_DISC=/opt/trigpoint-disc /opt/trigpoint-daemon/bin/trigpoint-daemon open \\",
+   "sha256": "687ab2d1556a73248c5f225519d057b05b92eceec09e169ace1a31e2901202fc",
+   "use": "owner",
+   "when": "broker",
+   "why": "run by hand in a terminal, never in the unit block: trigpoint-vm page runs the same command in the VM and gives its one-use link to the owner's terminal, never the log"
+  },
+  {
+   "id": "d_agent_side",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -d -m 0755 -o root -g root /etc/trigpoint/agent /srv/agent",
+   "sha256": "8d0b0f93dff7cbe13f7940050fe7b40687b38ab36d31b082e012450ad40ec084",
+   "use": "run",
+   "when": "broker",
+   "why": "step 8"
+  },
+  {
+   "id": "d_door_release",
+   "doc": "daemon/DEPLOY.md",
+   "first": "(",
+   "sha256": "74e54743576fb6a5498bde46dd685e3079250c0e91ce68d1e24efbdb6398c778",
+   "use": "run",
+   "when": "broker",
+   "why": "step 11: the door checked against its pin"
+  },
+  {
+   "id": "d_door_token",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -m 0400 -o door -g door /srv/trigpoint-daemon/state/door.token /etc/trigpoint-door/daemon.token",
+   "sha256": "0d940f0d1f158d109063f95248af4efc7cf26c94b271dfb01ab4db85cec4dc69",
+   "use": "run",
+   "when": "broker",
+   "from": "install -m 0400 -o door -g door /srv/trigpoint-daemon/state/door.token /etc/trigpoint-door/daemon.token",
+   "to": "install -m 0400 -o door -g door /srv/trigpoint-daemon/state/door.token /etc/trigpoint-door/daemon.token",
+   "why": "step 11: door.token's copy"
+  },
+  {
+   "id": "d_door_unit",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -m 0400 -o door -g door /srv/trigpoint-daemon/state/door.token /etc/trigpoint-door/daemon.token",
+   "sha256": "0d940f0d1f158d109063f95248af4efc7cf26c94b271dfb01ab4db85cec4dc69",
+   "use": "run",
+   "when": "broker",
+   "from": "install -m 0644 /opt/trigpoint-daemon/deploy/trigpoint-door.service /etc/systemd/system/",
+   "why": "step 11: the door's unit. door.env stays as the door's README wrote it (root:agent 0640), not root's 0600: the Mac's agent shell (trigpoint-vm shell) and the VM's checks read it as the agent's user, as the README's step 5 does"
+  },
+  {
+   "id": "d_egress_unit",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -m 0644 /opt/trigpoint-daemon/deploy/trigpoint-egress.service /etc/systemd/system/trigpoint-egress.service",
+   "sha256": "9dde1ba6f50cb5e9479a9cdd56801e13237a3f66fa4e14fe6dcfa72e9d5585af",
+   "use": "run",
+   "when": "broker",
+   "why": "the allowlist's egress proxy behind the broker's wall"
+  },
+  {
+   "id": "d_cc_settings",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -d -m 0755 /etc/claude-code",
+   "sha256": "e21c6a795ac4edac6a09effd43273880816d70b95a32c1f12d4a4a0ac0fe9a46",
+   "use": "run",
+   "when": "broker",
+   "why": "step 12"
+  },
+  {
+   "id": "d_agent_unit",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -m 0644 /opt/trigpoint-daemon/deploy/agent.service /etc/systemd/system/",
+   "sha256": "5a3a0d07d2f38b308e718a76d6868d649e809423d4f2fe2c91d2ea591898a686",
+   "use": "run",
+   "when": "broker",
+   "why": "step 13; AGENT and MODEL-ID are filled in after it, as the comment says"
+  },
+  {
+   "id": "d_runner_token",
+   "doc": "daemon/DEPLOY.md",
+   "first": "install -m 0400 -o root -g root /srv/trigpoint-daemon/state/runner.token /etc/trigpoint/runner.token",
+   "sha256": "65be7cd7e1c88a16ddfebcf0f47a1c33bd162727f4427c440b5d4e8ff68da397",
+   "use": "run",
+   "when": "broker",
+   "why": "step 8"
+  },
+  {
+   "id": "d_runner",
+   "doc": "daemon/DEPLOY.md",
+   "first": "D=/opt/trigpoint-daemon/bin/trigpoint-daemon; T=/etc/trigpoint/runner.token",
+   "sha256": "c38d2a2ea624e510f69e26eb5d149e7155f89dab12328fb971d826ee5bac22b4",
+   "use": "owner",
+   "when": "broker",
+   "why": "the owner's runner, for each run"
+  },
+  {
+   "id": "b_users",
+   "doc": "broker/DEPLOY.md",
+   "first": "# usermod won't move a home while the user runs a process: the door's daemon and door stop here, and start again at",
+   "sha256": "5c128250ae1975601ea8bcbecbb78d85b167cda109588fce4262a0c3388eb334",
+   "use": "run",
+   "when": "broker",
+   "why": "step 1"
+  },
+  {
+   "id": "b_cron",
+   "doc": "broker/DEPLOY.md",
+   "first": "# cron and at read these when no .allow file exists; each line once, however often this is run",
+   "sha256": "66747e027ebe053fc5edf71930a347112ef81c09d23ea01d4362d651187f57ec",
+   "use": "run",
+   "when": "broker",
+   "why": "step 1"
+  },
+  {
+   "id": "b_links",
+   "doc": "broker/DEPLOY.md",
+   "first": "install -d -m 0755 -o root -g root /opt /etc/trigpoint /etc/trigpoint-broker /etc/trigpoint/agent",
+   "sha256": "fbe356d1fee58327b31354627b9f1a38aba397a2a603f9e6e5e99b7a09c162fe",
+   "use": "run",
+   "when": "broker",
+   "why": "step 2"
+  },
+  {
+   "id": "b_config",
+   "doc": "broker/DEPLOY.md",
+   "first": "{\"address\": \"127.0.0.1:783\",",
+   "sha256": "eaf3e17a135a9e58f6ba232e443f48494b61540ae3afdee5c3cfa76a9bd1b40b",
+   "use": "data",
+   "when": "broker",
+   "why": "step 2: the broker's config, written into a file made root:trigpoint-tools 0640"
+  },
+  {
+   "id": "b_apt_hook",
+   "doc": "broker/DEPLOY.md",
+   "first": "install -m 0644 /opt/trigpoint-broker/deploy/80trigpoint-python /etc/apt/apt.conf.d/80trigpoint-python",
+   "sha256": "1dac77a30410a40cc974cca198c844f0c1e65e770514cf4bc8759df21f584e7f",
+   "use": "run",
+   "when": "broker",
+   "why": "step 2"
+  },
+  {
+   "id": "b_broker_token",
+   "doc": "broker/DEPLOY.md",
+   "first": "install -m 0400 -o trigpoint-tools /srv/trigpoint-daemon/state/broker.token /srv/trigpoint-tools/broker.token",
+   "sha256": "e74b3beb200f59ad7a27c3c8ea03d163c900dfdc7125377f0543ac0a6a605f59",
+   "use": "run",
+   "when": "broker",
+   "why": "step 8"
+  },
+  {
+   "id": "b_remake_place",
+   "doc": "broker/DEPLOY.md",
+   "first": "systemctl stop agent trigpoint-door trigpoint-daemon",
+   "sha256": "ee8b87bd679fcedd5305412d7d6af1af096c23c4ee5efaf3486c4c12c67563ef",
+   "use": "skip",
+   "when": "broker",
+   "why": "making the place again loses its record; the tool list is the owner's signed change instead"
+  },
+  {
+   "id": "b_core",
+   "doc": "broker/DEPLOY.md",
+   "first": "systemctl disable --now apport.service; sed -i 's/^enabled=1/enabled=0/' /etc/default/apport",
+   "sha256": "8befebe2f8664504de071f2b033e2a3914213737372b6cd4d5b6611dcbe9bdb9",
+   "use": "run",
+   "when": "broker",
+   "why": "step 3"
+  },
+  {
+   "id": "b_wall",
+   "doc": "broker/DEPLOY.md",
+   "first": "install -m 0644 /opt/trigpoint-broker/deploy/wall.nft /etc/trigpoint/wall.nft",
+   "sha256": "b0ba71e3a903e7c74d2150f48e256b23df8e3bdd9c36a9d5fd55b1ed809c02cc",
+   "use": "run",
+   "when": "broker",
+   "why": "step 4"
+  },
+  {
+   "id": "b_wall_before",
+   "doc": "broker/DEPLOY.md",
+   "first": "systemctl is-enabled nftables.service ufw.service netfilter-persistent.service 2>/dev/null",
+   "sha256": "fda6d4ccc2324de8d668f01fd87213187b4e788eaa8ecd5e99911269f153ebb2",
+   "use": "run",
+   "when": "broker",
+   "why": "step 4's check before the wall (its output goes to the log)"
+  },
+  {
+   "id": "b_handover",
+   "doc": "broker/DEPLOY.md",
+   "first": "nft list table inet trigpoint >/dev/null && echo \"the broker's wall is loaded\"     # first: never unwalled between",
+   "sha256": "abf9f12a3b56416f6c8af3553641464aa2da5d984c91f2e1689ab1ca7bd3a380",
+   "use": "run",
+   "when": "broker",
+   "why": "step 4: the door's wall handed over"
+  },
+  {
+   "id": "b_handover_check",
+   "doc": "broker/DEPLOY.md",
+   "first": "nft list tables | grep -c trigpoint_door_wall        # 0",
+   "sha256": "9e27e1d629a0dc3811647184c696f8d5ed2648a585693993547deb1f15c5f190",
+   "use": "run",
+   "when": "broker",
+   "why": "step 4's check"
+  },
+  {
+   "id": "b_apparmor",
+   "doc": "broker/DEPLOY.md",
+   "first": "install -m 0644 /opt/trigpoint-broker/deploy/trigpoint-walled.apparmor /etc/apparmor.d/trigpoint-walled",
+   "sha256": "d1a2280b2c4de0b7572dfb6ccbf018f58e5ba1cdf6f60f6d154dcd236a4f7767",
+   "use": "run",
+   "when": "broker",
+   "why": "step 4"
+  },
+  {
+   "id": "b_wall_listing",
+   "doc": "broker/DEPLOY.md",
+   "first": "# /etc/trigpoint/wall.nft, as deploy/wall.nft has it (the comments there say the same)",
+   "sha256": "bd8226979660e0b8862743fb210af1e820e9b683eae1dc482e3f7dd33e515762",
+   "use": "skip",
+   "when": "broker",
+   "why": "the table's text, shown; the file comes from deploy/wall.nft"
+  },
+  {
+   "id": "b_squid",
+   "doc": "broker/DEPLOY.md",
+   "first": "# installed without starting it: the package would start it on its own config (every interface, its default port) until",
+   "sha256": "86e4e6605286980559c8b5fdd4c6bc16140a2f54d11164297a49e42ef87fc02e",
+   "use": "run",
+   "when": "broker",
+   "why": "step 5"
+  },
+  {
+   "id": "b_unit",
+   "doc": "broker/DEPLOY.md",
+   "first": "install -m 0644 /opt/trigpoint-broker/deploy/trigpoint-broker.service /etc/systemd/system/trigpoint-broker.service",
+   "sha256": "9f861fb8f442a33a8f19d6d60a43fc234a616be5acbccae29f53ce18f1f37572",
+   "use": "run",
+   "when": "broker",
+   "why": "step 9"
+  },
+  {
+   "id": "b_lxd",
+   "doc": "broker/DEPLOY.md",
+   "first": "# only in an LXD container where the unit stops with status=226/NAMESPACE",
+   "sha256": "3a9a4bd0898512d10a80a9f78a7b9035925d129642a640c91f7d9f9bf6fa558c",
+   "use": "skip",
+   "when": "broker",
+   "why": "LXD only; this is a VM"
+  },
+  {
+   "id": "b_start",
+   "doc": "broker/DEPLOY.md",
+   "first": "# never agent: it has no [Install], and starts only for a run; the door's unit is enabled and started at",
+   "sha256": "6d7687672e2b7f4dfab7be709ac3c946e71c0e105c6193fe7f20a9d7f104411b",
+   "use": "run",
+   "when": "broker",
+   "why": "step 9"
+  },
+  {
+   "id": "b_upgrade",
+   "doc": "broker/DEPLOY.md",
+   "first": "systemctl stop trigpoint-egress 2> /dev/null      # first, while the daemon runs: it tells what its open",
+   "sha256": "495f7fc3b463d8d885bd192a82474cc3df1b0e2430439e968798aa4b72c92315",
+   "use": "run",
+   "from": "for u in trigpoint-wall trigpoint-wall-check trigpoint-wall-check.timer trigpoint-daemon trigpoint-broker \\",
+   "to": "done",
+   "when": "broker",
+   "why": "step 14: only its drop-in lines (the rest is an upgrade)"
+  },
+  {
+   "id": "b_pass",
+   "doc": "broker/DEPLOY.md",
+   "first": "for s in github slack; do                         # each server in the broker's config",
+   "sha256": "b7c6886fc74e6310a81fb36b1d61ca1ebebe4457d14ad8aaa900dc544d68639c",
+   "use": "run",
+   "from": "sudo -u trigpoint-tools TRIGPOINT_DAEMON=/opt/trigpoint-daemon /opt/trigpoint-broker/bin/trigpoint-broker \\",
+   "subst": [
+    [
+     "--agent NAME",
+     "--agent \"$TP_AGENT\""
+    ]
+   ],
+   "when": "broker",
+   "why": "step 10: the agent's pass; the logins and the pins are the owner's (hidden prompts, and reading each tool)"
+  },
+  {
+   "id": "b_restore",
+   "doc": "broker/DEPLOY.md",
+   "first": "sudo -u trigpoint-tools TRIGPOINT_DAEMON=/opt/trigpoint-daemon /opt/trigpoint-broker/bin/trigpoint-broker \\",
+   "sha256": "ede5a552cd09f51efe05f0c250b4d42fe810674ecb5abd360d62c04e7aa06aa4",
+   "use": "skip",
+   "when": "broker",
+   "why": "a restore's last step"
+  },
+  {
+   "id": "b_claude",
+   "doc": "broker/DEPLOY.md",
+   "first": "# D: Claude Code's settings has the lines: the managed MCP file first, then harness-settings into a new file,",
+   "sha256": "5bb9304981551afefa9f3be4c10dd3d21590b48a637c6dbfe8144f68f7ab24d4",
+   "use": "skip",
+   "when": "broker",
+   "why": "daemon/DEPLOY.md's lines (d_cc_settings) are the ones run"
+  }
+ ],
+ "sections": [
+  {
+   "doc": "door/README.md",
+   "heading": "## Install on a fresh Ubuntu 24.04 box, beside the daemon"
+  },
+  {
+   "doc": "door/README.md",
+   "heading": "## Check it's working"
+  },
+  {
+   "doc": "daemon/README.md",
+   "heading": "## Tools, asks and the standby"
+  },
+  {
+   "doc": "daemon/DEPLOY.md",
+   "heading": "## The place and its keys",
+   "when": "broker"
+  },
+  {
+   "doc": "daemon/DEPLOY.md",
+   "heading": "## The daemon's unit",
+   "when": "broker"
+  },
+  {
+   "doc": "daemon/DEPLOY.md",
+   "heading": "## The agent's side",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## Users",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## What root installs",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## The place's tool list",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## Core files",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## The wall",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## The egress proxy",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## The broker's unit",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## Starting, the order, and upgrades",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## The store, the pin and the pass (the owner, as the broker's user)",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## Backups",
+   "when": "broker"
+  },
+  {
+   "doc": "broker/DEPLOY.md",
+   "heading": "## Claude Code",
+   "when": "broker"
+  }
+ ]
+}

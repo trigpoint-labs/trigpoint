@@ -1,0 +1,7 @@
+preview 1
+The parts were first taken from these commits of their own working repositories (not public).
+They have been changed in this repository since; to name what you ran, give `git rev-parse HEAD`.
+disc ff43b125374f66c219f4ba5296a589f1fc0918df
+daemon 2f51e2d57a353dbd4979ee038bb8df4fe4260a54
+door 98f919b25ceb05aefd6a5201b5930841ba0c46da
+broker 4f4a503497181e2feda1b9346b58efbae174ff07

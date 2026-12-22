@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# The VM `trigpoint-vm up` makes with Lima (https://lima-vm.io), for the box install on a Mac. Written for this
+# release; no line of Lima's own templates is copied. trigpoint-vm passes it to `limactl create`, with --cpus,
+# --memory and --disk, and with --project only, a mount and plain mode off.
+
+minimumLimaVersion: 2.0.0
+vmType: vz
+os: Linux
+arch: default
+
+# Ubuntu 24.04 (noble), its server cloud image of 13 Dec 2026, pinned by digest. The digests are the ones Ubuntu's
+# SHA256SUMS lists for that release (its signature checked with Ubuntu's cloud image key). Lima refuses an image that
+# doesn't match. When Ubuntu moves the release to its archive the address redirects there; the digest still matches.
+images:
+- location: "https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-arm64.img"
+  arch: "aarch64"
+  digest: "sha256:ea34206e23c020547e9545654f3ac9369bfd6e02b5d29e0686b143a14cbe73a7"
+- location: "https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img"
+  arch: "x86_64"
+  digest: "sha256:ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2"
+
+cpus: 2
+memory: "4GiB"
+disk: "20GiB"
+
+# Plain mode: no guest agent, no automatic port forwarding, no mounts, no containerd. Only the static rule below
+# forwards a port.
+plain: true
+
+# No folder of the Mac's in the VM (Lima's own templates mount the home folder; this file mounts nothing).
+mounts: []
+
+containerd:
+  system: false
+  user: false
+
+# Lima's user in the VM is the owner's side (it has passwordless sudo). Named "lima", not after the Mac's user, so
+# the VM holds no Mac user name, and never the agent's user (`agent`, which the install makes).
+user:
+  name: "lima"
+
+ssh:
+  localPort: 0
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+  forwardX11: false
+  forwardX11Trusted: false
+
+# The Mac's proxy settings aren't copied in.
+propagateProxyEnv: false
+
+upgradePackages: false
+
+vmOpts:
+  vz:
+    rosetta:
+      enabled: false
+      binfmt: false
+
+# One port: the daemon's local page, 127.0.0.1:781 in the VM, to port 781 on the Mac's loopback. It must be 781 on
+# both sides: the page answers only to Host localhost:781, and its passkeys belong to http://localhost:781. macOS lets
+# a user who isn't root listen on a port under 1024 only on every address at once, so Lima listens on 0.0.0.0:781 and
+# closes every connection that doesn't come from the Mac itself. Every other port, any address, TCP and UDP, is
+# ignored (that rule matters only when plain mode is off, with --project).
+portForwards:
+- guestIP: "127.0.0.1"
+  guestPort: 781
+  hostIP: "127.0.0.1"
+  hostPort: 781
+  proto: tcp
+  static: true
+- guestIP: "0.0.0.0"
+  guestIPMustBeZero: false
+  guestPortRange: [1, 65535]
+  proto: any
+  ignore: true

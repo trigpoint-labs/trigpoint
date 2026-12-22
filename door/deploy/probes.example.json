@@ -1,0 +1,6 @@
+[
+  {"id": "arith", "messages": [{"role": "user", "content": "What is 17 times 23? Answer with the number only."}], "expect": "391"},
+  {"id": "copy", "messages": [{"role": "user", "content": "Repeat exactly, with nothing else: harbour-light-0427"}], "expect": "harbour-light-0427"},
+  {"id": "free1", "messages": [{"role": "user", "content": "In one sentence, what does a surveyor's trig point mark?"}]},
+  {"id": "free2", "messages": [{"role": "user", "content": "Name three uses of a level in building, comma-separated."}]}
+]

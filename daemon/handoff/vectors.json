@@ -1,0 +1,36 @@
+{
+ "envelope": {
+  "info": "trigpoint-envelope-v1",
+  "salt": "epk || recipient_pub",
+  "recipient_sk": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "recipient_pub": "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c",
+  "ephemeral_sk": "65666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384",
+  "ephemeral_pub": "5714769d116bf76436ae74bc793d2c30ad1903c59ac5273805c7e2698b410c36",
+  "shared": "c9ea6a3f79a000b60b076d4afc990b272f3f0b5aaa3f0b8713c209273e363863",
+  "key": "ec3fde0ea6fd8c4a26aead07aef3d8098e0e84cbb7c9f498fc4c0ed96e2ac24f",
+  "nonce24": "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+  "plaintext_utf8": "{\"t\":\"proposal.new\",\"id\":\"0003\",\"title\":\"Watch model retirement pages every week\"}",
+  "ciphertext_with_tag": "5aac29c8d9295c5942df3dcca39ddd031a82d7575e47166f47420f73891fd5f91c39c571df46b96375c0d2615996270e904391126c1c6a63a7c7f146ed8ab3a31b5665cd63da4fdf5c92e158f6e0f8881cd5719e194efe49b51888e97580fcb216b0",
+  "wire": {
+   "v": 1,
+   "epk": "VxR2nRFr92Q2rnS8eT0sMK0ZA8WaxSc4BcfiaYtBDDY",
+   "n": "yMnKy8zNzs_Q0dLT1NXW19jZ2tvc3d7f",
+   "ct": "WqwpyNkpXFlC3z3Mo53dAxqC11deRxZvR0IPc4kf1fkcOcVx30a5Y3XA0mFZlicOkEOREmwcamOnx_FG7YqzoxtWZc1j2k_fXJLhWPbg-Igc1XGeGU7-SbUYiOl1gPyyFrA"
+  }
+ },
+ "mailbox": {
+  "ed25519_seed": "32333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f5051",
+  "ed25519_pub": "5e423033044f56a13a686799487bcbfa63dd1e39204cec27dd39a26daa615628",
+  "mailbox_id": "RIW2WhfdxHKVvXHfrL8PTw",
+  "collect_message": "GET /m/RIW2WhfdxHKVvXHfrL8PTw 0 1795723700",
+  "collect_sig": "f71c66cd6e76222722e235025e24c9617323ba816ff2642d86d9c808256eea8b1a51cf614084034904bde051c4677a12c14bc6af4032d887593519314a3fdf0f"
+ },
+ "pairing": {
+  "daemon_x25519_pub": "07b8c542487686a78301855fcb6d3f6a8a911cd7f1983a9b44dc9dcd22839d23",
+  "phone_x25519_pub": "808be2169ea81b45e407e79ce4e092add24a9fc6ec23843317cac34215f11822",
+  "code": "000336",
+  "code_rule": "sha256('trigpoint-code' || daemon_x || phone_x)[:8] as big-endian int, mod 1e6, 6 digits",
+  "passkey_challenge": "2dccb67cf19a9b6d08ca601ea73eaab54da839e7c6a4bb7f091480a03252b7b9",
+  "challenge_rule": "sha256('trigpoint-pair' || daemon_x || phone_x)"
+ }
+}

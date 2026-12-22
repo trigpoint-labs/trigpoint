@@ -1,0 +1,11 @@
+# /etc/systemd/system/trigpoint-wall-check.service (root, 0644): run by its timer. Finds the table gone (another
+# package's `nft flush ruleset`, a hand edit) or a running walled unit out of the set, says so in the journal and
+# restarts trigpoint-wall.service, which loads the table again and restarts every walled unit; if the table can't be
+# loaded, the wall's unit fails and those units stop (J8 item 1).
+[Unit]
+Description=Trigpoint's wall: look again
+After=trigpoint-wall.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check watch trigpoint-broker.service agent.service

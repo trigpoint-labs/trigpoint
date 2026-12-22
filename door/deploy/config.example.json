@@ -1,0 +1,13 @@
+{"dir": "/var/lib/trigpoint-door",
+ "host": "127.0.0.1",
+ "port": 784,
+ "mode": "watch",
+ "daemon": {"url": "http://127.0.0.1:781", "token_file": "/etc/trigpoint-door/daemon.token"},
+ "upstreams": {"anthropic": {"base": "https://api.anthropic.com/v1",
+                             "key_file": "/var/lib/trigpoint-door/anthropic.key", "auth": "x-api-key"}},
+ "agents": {"AGENT": {"pass_sha256": "SHA256-OF-THE-DOOR-PASS",
+                      "brain": {"allow": ["MODEL-ID"]},
+                      "max_inflight": 8,
+                      "envelope": {"per_call_out": 8000, "per_day_usd": 5, "per_day_calls": 2000,
+                                   "price_in_per_mtok": 2, "price_out_per_mtok": 10,
+                                   "prices_note": "Anthropic pricing page, read 12 Dec 2026"}}}}

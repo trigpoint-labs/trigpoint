@@ -1,0 +1,216 @@
+#!/usr/bin/python3 -I
+# /opt/trigpoint-daemon/deploy/agent-watch (root's, in the daemon's checkout): run by agent-run run, as the agent's
+# user, as the agent's unit's main process. It starts the harness with the run's task on its input and its output on
+# a socket pair, writes the harness's output to the unit's log as it comes (a run stopped midway leaves what it said:
+# J14 low BX-L5), and gives an exit: the harness's own when that isn't 0 (128 + the signal when a signal ended it); 0
+# when the harness wrote the one result line Claude Code -p --output-format json writes and that result is the model's
+# answer; else 3, with one line on stderr (the log) saying why.
+#
+# This exit is one judge of two (J16 item 2): the runner's agent-verdict fails a run whose unit didn't end with 0, and
+# fails it too when the door's own record of the agent's model calls isn't good. It runs as the agent's user, and three
+# rounds found ways for a process of the agent's to make it say what it liked (J13-J15): so it can fail a run, never
+# make one good on its own.
+#
+# The door's replies to calls it won't send open with fixed words (trigpoint-door, as pinned, trigpoint_door/core.py: PAUSE_TEXT,
+# DAEMON_REFUSED_TEXT, CALL_REFUSED_TEXT), looked for in the result alone. An API error Claude Code reports itself
+# says is_error true (its 2.1.336 runs on the box), so it is read by that field, never by the words: an agent that
+# writes "API Error" in its own work doesn't fail (J15 item 6). SIGTERM, SIGHUP and SIGINT end the run as failed (128 +
+# the signal), never as the clean end systemd would read them as. The socket pair (no privilege needed) can't be
+# opened again through /proc/PID/fd, as a pipe can.
+import json
+import os
+import select
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+OPENINGS = ("[trigpoint-door] This agent is paused by its operator's sensor.",
+            "[trigpoint] The door did not send this call to the model.",
+            "[trigpoint-door] The door did not send this call to the model")
+OUT_MAX = 16 << 20                  # more output than this isn't one result line Claude Code writes
+DEPTH_MAX = 64
+# what Claude Code fills with the agent's or its tools' own data: a result in there is the agent's text, not one
+# wrapped around the harness's (J15 item 6)
+AGENTS_OWN = {"permission_denials": "tool_input"}
+
+
+def has_result(x, depth=0):
+    """True if a result object is anywhere inside x (a second one, or the harness's own, wrapped)."""
+    if depth > DEPTH_MAX:
+        return True
+    if isinstance(x, dict):
+        return x.get("type") == "result" or any(has_result(v, depth + 1) for v in x.values())
+    if isinstance(x, list):
+        return any(has_result(v, depth + 1) for v in x)
+    return False
+
+
+def nested_result(j):
+    """True if the harness's result holds another result where one could be wrapped around it: anywhere but the
+    fields Claude Code fills with the agent's own data (permission_denials[].tool_input)."""
+    for k, v in j.items():
+        own = AGENTS_OWN.get(k)
+        if own and isinstance(v, list):
+            for item in v:
+                if isinstance(item, dict):
+                    if any(has_result(w) for kk, w in item.items() if kk != own):
+                        return True
+                elif has_result(item):
+                    return True
+            continue
+        if has_result(v):
+            return True
+    return False
+
+
+def verdict(out):
+    """None when the output is one result line, the model's answer; else why the run failed."""
+    if len(out) > OUT_MAX:
+        return "the harness wrote more than one result line holds"
+    lines = [x for x in out.split(b"\n") if x.strip()]
+    if not lines:
+        return "the harness wrote no result"
+    if len(lines) > 1:
+        return "the harness's output was %d lines, not the one result line it writes (something else wrote to it)" % (
+            len(lines))
+    try:
+        j = json.loads(lines[0])
+    except (ValueError, RecursionError):
+        return "the harness's output wasn't one result (it doesn't read as JSON)"
+    if not isinstance(j, dict) or j.get("type") != "result":
+        return "the harness's output wasn't a result"
+    if nested_result(j):
+        return "the harness's result held another result (something else wrote around it)"
+    if j.get("is_error") is not False:
+        return "the harness said its run failed (is_error: an API error, or the run didn't finish)"
+    text = j.get("result")
+    if not isinstance(text, str):
+        return "the harness's result holds no answer"
+    if text.lstrip().startswith(OPENINGS):
+        return "the model's reply that ended the run was the door's refusal: %s" % (
+            text.strip()[:160].replace("\n", " "))
+    return None
+
+
+# fcntl's F_NOTIFY (dnotify): a watch on a folder both units can see, told each time a process of the other unit opens a
+# file in it, a channel between a server taken over and the agent with no packet and no write. systemd's
+# SystemCallFilter= can't look at a call's argument (the unit denies inotify, J17), so agent-watch sets a seccomp filter
+# of its own on itself before the harness starts, which every process of the run then holds: fcntl(fd, F_NOTIFY, ...)
+# gets EPERM, every other fcntl runs (box J18 BX-L1). The broker sets the same rule in its own filter.
+F_NOTIFY = 1026
+FCNTL = {"x86_64": (0xC000003E, 72, 0x40000000, 317), "aarch64": (0xC00000B7, 25, None, 277)}
+
+
+def deny_dnotify():
+    """None when the filter is set; else why not (the run goes on: a channel that needs both sides, said in the log)."""
+    import ctypes
+    import platform
+    import struct
+    m = platform.machine()
+    if m not in FCNTL:
+        return "no seccomp filter is known for %s" % m
+    arch, nr, x32, seccomp = FCNTL[m]
+    allow, eperm = 0x7FFF0000, 0x00050001
+    # a call by another ABI (i386's int 0x80 on x86_64) is refused whole: its numbers aren't these, and its fcntl
+    # would set the watch (J19 low; agent.service also says SystemCallArchitectures=native)
+    prog = [(0x20, 0, 0, 4), (0x15, 1, 0, arch), (0x06, 0, 0, eperm),
+            (0x20, 0, 0, 0)]                                                  # the call's number
+    if x32 is not None:
+        prog += [(0x35, 0, 1, x32), (0x06, 0, 0, eperm)]                     # x32's calls: refused
+    prog += [(0x15, 0, 3, nr),                                               # fcntl ...
+             (0x20, 0, 0, 24), (0x15, 0, 1, F_NOTIFY),                       # ... with F_NOTIFY (args[1], low word)
+             (0x06, 0, 0, eperm),
+             (0x06, 0, 0, allow)]
+    buf = b"".join(struct.pack("<HBBI", c, jt, jf, k) for c, jt, jf, k in prog)
+    filt = ctypes.create_string_buffer(buf, len(buf))
+    fprog = struct.pack("<HxxxxxxQ", len(prog), ctypes.addressof(filt))
+    fbuf = ctypes.create_string_buffer(fprog, len(fprog))
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    if libc.prctl(38, 1, 0, 0, 0) != 0:                                     # PR_SET_NO_NEW_PRIVS
+        return "no_new_privs couldn't be set"
+    if libc.syscall(ctypes.c_long(seccomp), ctypes.c_long(1), ctypes.c_long(1),
+                    ctypes.c_void_p(ctypes.addressof(fbuf))) != 0:
+        return "the seccomp filter couldn't be set (errno %d)" % ctypes.get_errno()
+    return None
+
+
+def main(argv):
+    args = argv[1:]
+    if len(args) < 2:
+        sys.stderr.write("usage: agent-watch TASKFILE COMMAND [ARG...]\n")
+        return 2
+    stop = []
+
+    def on_signal(signum, frame):
+        stop.append(signum)                 # the run ends as failed: the harness is stopped below
+    for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(s, on_signal)
+    why = deny_dnotify()
+    if why:
+        sys.stderr.write("agent-run: dnotify isn't denied in this run: %s\n" % why)
+    ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        with open(args[0], "rb") as task:
+            p = subprocess.Popen(args[1:], stdin=task, stdout=theirs.fileno(), close_fds=True)
+    except OSError as e:
+        sys.stderr.write("agent-run: the harness didn't start: %s\n" % e.strerror)
+        return 2
+    theirs.close()
+    fd = ours.fileno()
+    log = sys.stdout.buffer
+    got = []
+    size = 0
+    exited = None
+    killed = None
+    while True:
+        if stop and killed is None:
+            killed = time.monotonic()
+            try:
+                p.terminate()
+            except OSError:
+                pass
+        if killed is not None and p.poll() is None and time.monotonic() - killed > 10:
+            p.kill()
+        try:
+            r, _, _ = select.select([fd], [], [], 0.25)
+        except InterruptedError:
+            continue
+        if exited is not None and time.monotonic() > exited:
+            break                           # half a second past its exit: done (what comes later isn't read)
+        if r:
+            try:
+                b = os.read(fd, 1 << 16)
+            except InterruptedError:
+                continue
+            if not b:
+                break                       # every writer closed: all of it read
+            log.write(b)
+            log.flush()
+            if size <= OUT_MAX:
+                got.append(b)
+                size += len(b)
+        elif exited is not None:
+            break                           # the harness has exited and nothing is left to read: done
+        if exited is None and p.poll() is not None:
+            exited = time.monotonic() + 0.5     # what it wrote just before it exited is read, then done
+    rc = p.wait()
+    if stop:
+        sys.stderr.write("agent-run: the unit was told to stop (signal %d): the run failed\n" % stop[0])
+        sys.stderr.flush()
+        return 128 + stop[0]
+    if rc < 0:
+        return 128 - rc
+    if rc != 0:
+        return rc
+    why = verdict(b"".join(got))
+    if why:
+        sys.stderr.write("agent-run: %s: the run failed\n" % why)
+        sys.stderr.flush()
+        return 3
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

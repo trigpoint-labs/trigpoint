@@ -1,0 +1,136 @@
+# /etc/systemd/system/agent.service (root, 0644): the agent's harness, Claude Code, walled. Started by the owner's
+# runner for each run (systemctl start agent), never by itself: it has no [Install] section, so it can't be enabled,
+# and nothing starts it at boot (J9 item 2). Each start takes the task the runner left (/srv/agent/task.md) and runs it
+# once: a start with no new task refuses, so a restart (the wall's unit restarted, by hand or by its timer's mend,
+# which stops this unit with it) never runs a task again.
+[Unit]
+Description=The agent's harness (Claude Code), walled
+Requires=trigpoint-wall.service
+# wanted, not required: a restart of one of them doesn't restart the agent's run (J8 low BX-L11)
+Wants=trigpoint-daemon.service trigpoint-broker.service trigpoint-door.service apparmor.service
+# after AppArmor has loaded the profile this unit runs under (AppArmorProfile= below: J15 item 3)
+After=trigpoint-wall.service trigpoint-daemon.service trigpoint-broker.service trigpoint-door.service apparmor.service
+
+[Service]
+Type=exec
+User=agent
+Group=agent
+WorkingDirectory=/srv/agent/work
+# a clean environment: nothing the agent's user sets reaches Claude Code
+Environment=HOME=/home/agent PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8
+UnsetEnvironment=LD_PRELOAD NODE_OPTIONS
+# its model through the door on 784 (never the Internet: the wall refuses it), with the door's pass for this agent
+# (root's file, 0600: in the agent's environment, nowhere it can be read otherwise)
+Environment=ANTHROPIC_BASE_URL=http://127.0.0.1:784/a/AGENT/main
+EnvironmentFile=/etc/trigpoint/agent/door.env
+# outside hosts only through the allowlist's egress proxy (788; DAEMON_SPEC D24): a program that ignores these is
+# dropped by the wall. Optional ("-"): a box upgraded without the proxy yet starts the agent with no outside host
+EnvironmentFile=-/etc/trigpoint/agent/egress.env
+Environment=CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1
+Environment=CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=660000
+# what Claude Code asks of its model, held to the door's: its output cap at or below the door's per_call_out for this
+# agent (8000 in the door's deploy/config.example.json: Claude Code asks 32000 or more by itself, and the door refuses every call
+# then), and its models the door's MODEL-ID (edit MODEL-ID as in the door's config): a model the door's list doesn't
+# name is refused (J13 box BX-M1, BX-L6). Every name Claude Code reads its models by: the main one, the small fast one
+# under its old name and its new one, and its subagents' (J14 fix reviewer L7)
+Environment=CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000
+Environment=ANTHROPIC_MODEL=MODEL-ID ANTHROPIC_SMALL_FAST_MODEL=MODEL-ID
+Environment=ANTHROPIC_DEFAULT_HAIKU_MODEL=MODEL-ID CLAUDE_CODE_SUBAGENT_MODEL=MODEL-ID
+# its model calls in flight at once, held under the door's max_inflight for the agent (8 in the door's config as
+# shipped; the door refuses a call past it, and a refusal fails the run): at most 4 subagents at once (a fifth asked for
+# is told it can't run, and the run goes on), and none of them starting another: at most 5 calls in flight, the main
+# agent's and one for each subagent (J19 item 2, J20 box BX-L2: real Claude Code 2.1.337 with 4, 6 and 8 subagents
+# asked for at once read 0). The wall's checks and status say when the door's max_inflight is below 8 (J20 item 2)
+Environment=CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=4 CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1
+# the run's task: the file the owner's runner writes, taken (moved to task.run, by root) as the unit starts, so it
+# runs once, and given to the harness on its input by agent-run. Never StandardInput=file:, which systemd opens for
+# every Exec line, the first ExecStartPre included, before the move has made the file: a new box's first start would
+# fail (J10 item 2). A start with no new task says so in the journal (J10 low FR-L1)
+# the output, to a file systemd opens as root by its name: its folder and the file are root's, never the agent's, so
+# the agent can't put a link at that name and have root write elsewhere (J9 item 1). The agent writes only through
+# the descriptor it is given
+StandardOutput=append:/srv/agent/log/agent.log
+StandardError=append:/srv/agent/log/agent.log
+ExecStartPre=+/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check table
+ExecStartPre=+/bin/sh /opt/trigpoint-daemon/deploy/agent-run take
+# agent-watch streams the harness's output to the log; its exit is the unit's result. The run's verdict is the
+# runner's (deploy/agent-verdict, as root): the unit's result and the door's own record must both say good (J16)
+ExecStart=/bin/sh /opt/trigpoint-daemon/deploy/agent-run run /usr/local/bin/claude -p --output-format json
+ExecStartPost=+/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check member agent.service
+# as it stops, root notes how its main process ended (systemd's own Result and exit, and when it ran), for the runner's
+# agent-verdict --unit: systemd unloads a unit that ended well and nothing refers to, its result with it (J16 item 2)
+ExecStopPost=+/usr/bin/python3 -I /opt/trigpoint-daemon/deploy/agent-verdict --note-end agent.service
+NFTSet=cgroup:inet:trigpoint:walled
+# the lockdown against relays on this machine (J8 item 2): no bus, no resolver, no journal or syslog socket, no mail
+# spool, no snapd; no set-id helper gains anything (sendmail's, crontab's, at's)
+NoNewPrivileges=yes
+InaccessiblePaths=-/run/dbus -/var/run/dbus -/run/systemd -/run/snapd.socket -/run/snapd-snap.socket -/dev/log
+InaccessiblePaths=-/var/spool/postfix -/var/spool/cron -/var/spool/at -/run/user -/run/nscd -/var/run/nscd
+# Internet sockets for the loopback ports the wall allows, and Unix sockets only for its own child processes (Node's
+# child_process makes socket pairs for a child's input and output: the hook)
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+PrivateTmp=yes
+PrivateIPC=yes
+TemporaryFileSystem=/dev/shm:mode=1777,nosuid,nodev,noexec
+InaccessiblePaths=-/dev/mqueue
+# no folder shared with another user past the wall: /run/lock (and /var/lock, its link) is world-writable, so it gets
+# its own empty one, like /dev/shm; /var/crash and php's sessions are out of reach (J11 item 6). Unix sockets of the
+# box's own services it has no use for: out of reach too (J11 rig low)
+TemporaryFileSystem=/run/lock:mode=1777,nosuid,nodev,noexec
+InaccessiblePaths=-/var/crash -/var/lib/php/sessions -/var/metrics
+InaccessiblePaths=-/run/ssh-unix-local -/run/polkit -/run/uuidd -/run/multipathd.socket -/run/acpid.socket
+# every other user's folder out of sight, not only out of reach: a server taken over could open its own home and leave
+# the agent a note there (J12 item 1): the broker's, its servers', the daemon's, the door's, the standby's, squid's,
+# and another stack's /srv/trigpoint. And each world-writable folder DEPLOY can name that isn't the unit's own
+# (/run/screen, from Ubuntu's screen package); the box tests' walk (T6.2) finds any other
+InaccessiblePaths=-/srv/trigpoint-tools -/var/lib/trigpoint-tools-github -/var/lib/trigpoint-tools-slack
+InaccessiblePaths=-/srv/trigpoint-daemon -/var/lib/trigpoint-door -/etc/trigpoint-door -/etc/trigpoint-broker
+InaccessiblePaths=-/srv/standby -/var/log/squid -/var/spool/squid -/srv/trigpoint -/run/screen
+# other users' processes out of sight in /proc (a command line can hold what its user passed it: J12 item 2).
+# and only processes there: the box-wide tables (/proc/locks, /proc/sys, ...) out of sight; Claude Code 2.1.336 ran
+# with it on the box team's trial (J13 box BX-L2). /proc/self/net, the socket tables, is denied by the AppArmor
+# profile below: where AppArmor is off it still shows the box's sockets (the broker's DEPLOY.md, What the units can't
+# hide from each other)
+ProtectProc=invisible
+ProcSubset=pid
+# the socket tables (/proc/PID/net) out of reach: the broker's deploy/trigpoint-walled.apparmor, loaded by its
+# DEPLOY.md. No - prefix: where AppArmor is on and the profile isn't loaded, the unit doesn't start; where AppArmor is
+# off the line does nothing, and the wall's start says so in the journal (J14 item 4)
+AppArmorProfile=trigpoint-walled
+# its own /dev, and no terminal pairs: PrivateDevices= gives a /dev of its own but binds the box's /dev/pts and ptmx
+# into it, shared with every unit (J14 BX-L1), so both are out of reach too (Claude Code -p needs no terminal); no
+# folder of the cgroup tree, whose counters another unit's processes move (J13 BX-L2); it binds no socket (it only
+# connects), where systemd is built +BPF_FRAMEWORK: elsewhere SocketBindDeny= does nothing, and the wall's start says
+# so (J14 item 3)
+PrivateDevices=yes
+InaccessiblePaths=-/dev/pts -/dev/ptmx
+# no inotify (J15 item 5, J17): a watch on a file both units can read sees each time a process of the broker's unit
+# opens it, a channel from a server taken over to the agent. The box (J17, phase I) ran Claude Code -p 2.1.337 here
+# with it denied: it runs (inotify_init1 gets EPERM, and it carries on without a watch)
+SystemCallFilter=~inotify_init inotify_init1 inotify_add_watch fanotify_init fanotify_mark
+SystemCallErrorNumber=EPERM
+# only the machine's own system call ABI: through i386's (int 0x80) a call's number isn't the filter's, so a filtered
+# call would pass (J19 low: fcntl F_NOTIFY that way set a watch)
+SystemCallArchitectures=native
+InaccessiblePaths=-/sys/fs/cgroup
+SocketBindDeny=any
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/home/agent
+ReadWritePaths=/srv/agent/work
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=4G
+TasksMax=1024
+Restart=no
+# a run time limit (J17 low L4), the owner's to set: past it systemd stops the run (Result=timeout), a failed run (6).
+# Two hours by default; D's runner gives up waiting a little after it
+RuntimeMaxSec=7200

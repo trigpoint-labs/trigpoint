@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trigpoint daemon</title>
+<link rel="icon" href="/img/icon-192.png">
+<link rel="stylesheet" href="/shared/brand.css"><link rel="stylesheet" href="/console/console.css">
+</head>
+<body>
+<div class="shell">
+  <nav class="side" aria-label="Daemon">
+    <img class="side-art" src="/img/rim.webp" alt="">
+    <div class="side-shade"></div>
+    <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 12V3.5M12 12L4.6 16.3M12 12l7.4 4.3"/><circle cx="12" cy="12" r="2.2"/></svg><span class="mono">TRIGPOINT</span></div>
+    <div class="agent"><span class="k">Agent</span><span class="name" id="agentName"></span><span class="mono small" id="discFp">disc</span></div>
+    <div class="navlist" id="nav"></div>
+  </nav>
+  <main class="main" id="main">
+    <header class="top">
+      <div><span class="k" id="kicker" style="color:var(--acc)"></span><h1 id="heading"></h1></div>
+      <div class="chips"><span class="chip mono" id="chipLatch">RUNNING</span></div>
+    </header>
+    <div id="setupBanner" class="banner" hidden>
+      <div><b>Set up signing on this computer.</b> <span>One time: this makes a passkey here. Your owner key then adds it as an approver.</span></div>
+      <button type="button" class="btn solid" id="setupMac">Set up signing</button>
+    </div>
+    <div id="pendingBanner" class="banner" hidden>
+      <div><b>A passkey is waiting for your owner key.</b> <span>Until the owner key adds it, it can't approve anything.</span></div>
+      <button type="button" class="btn solid" id="pendingGo">Show me how</button>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <section id="view" aria-live="polite"></section>
+  </main>
+</div>
+<script src="/vendor/qrcode.js"></script>
+<script type="module" src="/console/console.js"></script>
+</body>
+</html>

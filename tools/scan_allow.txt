@@ -1,0 +1,22 @@
+# What tools/scan_release.py may find and pass: PATH RULE VALUE (VALUE * for every hit of RULE in PATH).
+# Public: it names published test data, and addresses and names the allowlist refuses, never a secret.
+disc/tests/vectors/c2sp-test-vectors-from-go.json private-key-note *   # Go's signed-note test keys, published with golang.org/x/mod
+broker/DEPLOY.md ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+broker/deploy/wall.nft ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/ALLOWLIST_DESIGN.md ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/PREREG_ALLOWLIST_V1.md ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/tests/allowlist_wall_packets.py ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/tests/test_allowlist_judge.py ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/tests/test_allowlist_proxy.py ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/tests/test_allowlist_wall.py ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/trigpoint_daemon/net.py ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+door/deploy/agent-wall-check ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+door/deploy/agent-wall.nft ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+door/tests/test_outside_review.py ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)
+daemon/tests/test_allowlist_import.py private-host-name db.internal   # a private network's name the allowlist refuses to sign
+daemon/tests/e2e_allowlist.js private-host-name db.internal   # a private network's name the allowlist refuses to sign
+daemon/tests/test_allowlist_judge.py private-host-name db.internal   # a private network's name the allowlist refuses to sign
+daemon/tests/test_allowlist_judge.py private-host-name printer.local   # a private network's name the allowlist refuses to sign
+daemon/tests/test_allowlist_judge.py private-host-name nas.lan   # a private network's name the allowlist refuses to sign
+daemon/tests/test_allowlist_judge.py private-host-name box.home.arpa   # a private network's name the allowlist refuses to sign
+broker/trigpoint_broker/wall.py ip-address 168.63.129.16   # Azure's platform address: the walls and the proxy refuse it (DAEMON_SPEC D24)

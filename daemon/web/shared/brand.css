@@ -1,0 +1,20 @@
+/* Trigpoint brand tokens and type. Same as the site: plinth, peat, ink, verdigris, slate, bronze. */
+@font-face{font-family:Jost;font-weight:300;font-display:swap;src:url(/fonts/jost-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:Jost;font-weight:400;font-display:swap;src:url(/fonts/jost-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Jost;font-weight:500;font-display:swap;src:url(/fonts/jost-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'B612 Mono';font-weight:400;font-display:swap;src:url(/fonts/b612-mono-latin-400-normal.woff2) format('woff2')}
+:root{
+  --plinth:#F1F0EC; --paper:#FAFAF7; --wall:#C9C8C2; --wall-2:#DAD9D4; --ink:#1A1D1E; --mut:#53595B; --faint:#82898A;
+  --peat:#1B1E19; --peat-2:#262A24; --peat-rule:#30352F; --peat-text:#EFEDE7; --peat-mut:#C9CFCC;
+  --acc:#2F6A59; --acc-d:#1F4A3E; --acc-l:#B3CDAD; --slate:#4F626C; --slate-l:#C3D3DB; --bronze:#7D5E2C; --bronze-l:#C4A57A;
+  --stop:#9A3B2E; --stop-l:#E39A8E; --amber:#F2A64A;
+  --text:Jost,'Avenir Next',system-ui,sans-serif; --mono:'B612 Mono',ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mono{font-family:var(--mono)}
+.k{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.s{color:var(--slate)}
+[hidden]{display:none!important}

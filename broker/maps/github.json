@@ -1,0 +1,2153 @@
+{
+ "hosts": [
+  "api.github.com",
+  "uploads.github.com"
+ ],
+ "note": "Destinations from each tool's own input fields. Only the tools GitHub's server serves by default are served; every other tool's entry is hidden until an owner audits it and takes hide out, and a tool not named here is hidden.",
+ "server": "github",
+ "source": "github/github-mcp-server 9b7b2007fe2062f6ecc4e39b25404eac60f5f5da, pkg/github/__toolsnaps__ (tools/make_github_map.py)",
+ "tools": {
+  "actions_get": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "method",
+    "resource_id"
+   ],
+   "outside": 1
+  },
+  "actions_list": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "method",
+    "page",
+    "perPage",
+    "resource_id",
+    "workflow_jobs_filter.filter",
+    "workflow_runs_filter.actor",
+    "workflow_runs_filter.branch",
+    "workflow_runs_filter.event",
+    "workflow_runs_filter.status"
+   ],
+   "outside": 1
+  },
+  "actions_run_trigger": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "inputs",
+    "method",
+    "ref",
+    "run_id",
+    "workflow_id"
+   ]
+  },
+  "add_comment_to_pending_review": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "line",
+    "pullNumber",
+    "side",
+    "startLine",
+    "startSide",
+    "subjectType"
+   ],
+   "pay_if": {
+    "body": "mention"
+   },
+   "plain": [
+    "path"
+   ],
+   "reaches_paths": true
+  },
+  "add_issue_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "comment_id",
+    "issue_number",
+    "reaction"
+   ],
+   "pay_if": {
+    "body": "mention"
+   },
+   "reaches_paths": false
+  },
+  "add_issue_comment_reaction": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "comment_id",
+    "content"
+   ]
+  },
+  "add_issue_reaction": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "content",
+    "issue_number"
+   ]
+  },
+  "add_pull_request_review_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "line",
+    "pullNumber",
+    "side",
+    "startLine",
+    "startSide",
+    "subjectType"
+   ],
+   "pay_if": {
+    "body": "mention"
+   },
+   "plain": [
+    "path"
+   ]
+  },
+  "add_pull_request_review_comment_reaction": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "comment_id",
+    "content"
+   ]
+  },
+  "add_reply_to_pull_request_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "commentId",
+    "pullNumber",
+    "reaction"
+   ],
+   "pay_if": {
+    "body": "mention"
+   },
+   "reaches_paths": false
+  },
+  "add_sub_issue": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "replace_parent",
+    "sub_issue_id"
+   ],
+   "unnamed": {
+    "keep": 1,
+    "why": "it names the sub-issue by sub_issue_id, which may be another repo's issue (and replace_parent takes it from its old parent, wherever that is)"
+   }
+  },
+  "assign_copilot_to_issue": {
+   "class": "pay",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "base_ref",
+    "custom_instructions",
+    "issue_number"
+   ],
+   "note": "starts Copilot's coding agent, which GitHub bills (a premium request a session, and Actions minutes): classed pay, refused on every call in v0",
+   "reaches_paths": true
+  },
+  "assign_copilot_to_issue_with_intent": {
+   "class": "pay",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "base_ref",
+    "confidence",
+    "custom_instructions",
+    "is_suggestion",
+    "issue_number",
+    "rationale"
+   ],
+   "note": "starts Copilot's coding agent, which GitHub bills (a premium request a session, and Actions minutes): classed pay, refused on every call in v0"
+  },
+  "create_automation": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "continuous_history",
+    "enabled",
+    "model",
+    "name",
+    "prompt",
+    "reasoning_effort",
+    "require_actor_write_permission",
+    "tools",
+    "triggers",
+    "type"
+   ]
+  },
+  "create_branch": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "branch",
+    "from_branch"
+   ],
+   "reaches_paths": true
+  },
+  "create_gist": {
+   "class": "write",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "content",
+    "description",
+    "filename",
+    "public"
+   ]
+  },
+  "create_issue": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}",
+    "github:{parent_owner?}/{parent_repo?}"
+   ],
+   "hide": 1,
+   "known": [
+    "parent_issue_number",
+    "title"
+   ],
+   "partial": "refuse",
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "create_or_update_file": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}/{+path}"
+   ],
+   "known": [
+    "branch",
+    "content",
+    "message",
+    "sha"
+   ],
+   "note": "judged at the path it writes: a folder's to entry admits it inside that folder only; the repo's own entry admits every path in the repo",
+   "reaches_paths": true,
+   "unnamed": {
+    "keep": 1,
+    "when_set": [
+     "allow_symlink_write"
+    ],
+    "why": "allow_symlink_write retargets a symbolic link, so where the link then reaches isn't the path the call names"
+   }
+  },
+  "create_pull_request": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "base",
+    "draft",
+    "head",
+    "maintainer_can_modify",
+    "title"
+   ],
+   "note": "head may name a branch in another fork (user:branch): judged on owner/repo, where the pull request is opened",
+   "pay_if": {
+    "body": "mention",
+    "reviewers": "login"
+   },
+   "reaches_paths": false
+  },
+  "create_pull_request_review": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "commitID",
+    "event",
+    "pullNumber"
+   ],
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "create_repository": {
+   "class": "write",
+   "dest": [
+    "github:{organization|@account}/{name}"
+   ],
+   "known": [
+    "autoInit",
+    "description",
+    "private"
+   ],
+   "reaches_paths": false
+  },
+  "create_repository_ruleset": {
+   "class": "write",
+   "dest": [
+    "github:{owner?}/{repo?}",
+    "github:{org?}",
+    "github:enterprise:{enterprise?}"
+   ],
+   "hide": 1,
+   "known": [
+    "bypass_actors[].actor_id",
+    "bypass_actors[].actor_type",
+    "bypass_actors[].bypass_mode",
+    "conditions",
+    "enforcement",
+    "level",
+    "name",
+    "rules[].parameters",
+    "rules[].type",
+    "target"
+   ],
+   "note": "acts at the level its level field names: owner/repo (both), org, or enterprise (github:enterprise:SLUG); every one the call gives is judged (an owner or a repo alone names nothing: the server never acts on one alone), and a call that gives none names no place",
+   "partial": "none"
+  },
+  "custom_properties_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner?}/{repo?}",
+    "github:{org?}",
+    "github:enterprise:{enterprise?}"
+   ],
+   "hide": 1,
+   "known": [
+    "level"
+   ],
+   "note": "acts at the level its level field names: owner/repo (both), org, or enterprise (github:enterprise:SLUG); every one the call gives is judged (an owner or a repo alone names nothing: the server never acts on one alone), and a call that gives none names no place",
+   "outside": 1,
+   "partial": "none"
+  },
+  "custom_properties_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner?}/{repo?}",
+    "github:{org?}",
+    "github:enterprise:{enterprise?}"
+   ],
+   "hide": 1,
+   "known": [
+    "level",
+    "properties[].allowed_values",
+    "properties[].default_value",
+    "properties[].description",
+    "properties[].property_name",
+    "properties[].require_explicit_values",
+    "properties[].required",
+    "properties[].value",
+    "properties[].value_type",
+    "properties[].values_editable_by"
+   ],
+   "note": "acts at the level its level field names: owner/repo (both), org, or enterprise (github:enterprise:SLUG); every one the call gives is judged (an owner or a repo alone names nothing: the server never acts on one alone), and a call that gives none names no place",
+   "partial": "none"
+  },
+  "delete_automation": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "automation_id"
+   ]
+  },
+  "delete_file": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}/{+path}"
+   ],
+   "known": [
+    "branch",
+    "message"
+   ],
+   "note": "judged at the path it deletes: a folder's to entry admits it inside that folder only; the repo's own entry admits every path in the repo",
+   "reaches_paths": true
+  },
+  "delete_pending_pull_request_review": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "pullNumber"
+   ]
+  },
+  "delete_repository": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1
+  },
+  "discussion_comment_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "commentNodeID",
+    "discussionNumber"
+   ],
+   "pay_if": {
+    "body": "mention"
+   },
+   "unnamed": {
+    "unless": {
+     "method": [
+      "add",
+      "reply"
+     ]
+    },
+    "why": "update, delete, mark_answer and unmark_answer act on the comment its commentNodeID names, wherever it is: owner and repo are unused"
+   }
+  },
+  "dismiss_notification": {
+   "class": "write",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "state",
+    "threadID"
+   ]
+  },
+  "enable_pull_request_auto_merge": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "commit_message",
+    "commit_title",
+    "expected_head_sha",
+    "merge_method",
+    "pull_number"
+   ]
+  },
+  "find_duplicate": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "confidence_threshold",
+    "issue_number",
+    "page",
+    "perPage"
+   ],
+   "outside": 1
+  },
+  "fork_repository": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}",
+    "github:{organization|@account}/{repo}"
+   ],
+   "reaches_paths": true
+  },
+  "get_automation": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "automation_id"
+   ],
+   "outside": 1
+  },
+  "get_automation_revision": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "automation_id",
+    "revision_id"
+   ],
+   "outside": 1
+  },
+  "get_automations_configuration_for_repository": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "outside": 1
+  },
+  "get_code_quality_finding": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "findingNumber"
+   ],
+   "outside": 1
+  },
+  "get_code_scanning_alert": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "alertNumber"
+   ],
+   "outside": 1
+  },
+  "get_commit": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "detail",
+    "page",
+    "perPage",
+    "sha"
+   ],
+   "outside": 1,
+   "reaches_paths": true
+  },
+  "get_dependabot_alert": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "alertNumber"
+   ],
+   "outside": 1
+  },
+  "get_discussion": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "discussionNumber"
+   ],
+   "outside": 1
+  },
+  "get_discussion_comments": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "discussionNumber",
+    "includeReplies",
+    "perPage"
+   ],
+   "outside": 1
+  },
+  "get_file_blame": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "end_line",
+    "perPage",
+    "ref",
+    "start_line"
+   ],
+   "outside": 1,
+   "plain": [
+    "path"
+   ]
+  },
+  "get_file_contents": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "fields",
+    "ref",
+    "sha"
+   ],
+   "outside": 1,
+   "plain": [
+    "path"
+   ],
+   "reaches_paths": true
+  },
+  "get_gist": {
+   "class": "read",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "gist_id"
+   ],
+   "outside": 1
+  },
+  "get_global_security_advisory": {
+   "class": "read",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "ghsaId"
+   ],
+   "outside": 1
+  },
+  "get_job_logs": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "failed_only",
+    "job_id",
+    "return_content",
+    "run_id",
+    "tail_lines"
+   ],
+   "outside": 1
+  },
+  "get_label": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "name"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "get_latest_release": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "get_me": {
+   "class": "read",
+   "dest": [],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "get_notification_details": {
+   "class": "read",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "notificationID"
+   ],
+   "outside": 1
+  },
+  "get_release_by_tag": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "tag"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "get_repository_tree": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "path_filter",
+    "recursive",
+    "tree_sha"
+   ],
+   "outside": 1
+  },
+  "get_secret_scanning_alert": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "alertNumber",
+    "hide_secret"
+   ],
+   "outside": 1
+  },
+  "get_tag": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "tag"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "get_team_members": {
+   "class": "read",
+   "dest": [
+    "github:{org}"
+   ],
+   "known": [
+    "team_slug"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "get_teams": {
+   "class": "read",
+   "dest": [
+    "github:{user?}"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "hide_issue_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "classifier",
+    "comment_id"
+   ]
+  },
+  "hide_pull_request_review": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "classifier",
+    "pullNumber",
+    "review_id"
+   ]
+  },
+  "hide_pull_request_review_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "classifier",
+    "comment_id"
+   ]
+  },
+  "issue_artifact_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "artifact_number",
+    "issue_number",
+    "method",
+    "page",
+    "perPage",
+    "type"
+   ],
+   "outside": 1
+  },
+  "issue_artifact_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "artifact_number",
+    "issue_number",
+    "method",
+    "name",
+    "type"
+   ],
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "issue_dependency_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "method",
+    "page",
+    "perPage"
+   ],
+   "outside": 1
+  },
+  "issue_dependency_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}",
+    "github:{related_owner|owner}/{related_repo|repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "method",
+    "related_issue_number",
+    "type"
+   ]
+  },
+  "issue_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "issue_number",
+    "page",
+    "perPage"
+   ],
+   "outside": 1,
+   "reaches_paths": false,
+   "unnamed": {
+    "keep": 1,
+    "unless": {
+     "method": [
+      "get",
+      "get_comments",
+      "get_labels"
+     ]
+    },
+    "why": "get_sub_issues and get_parent return other issues, which may be in another repo"
+   }
+  },
+  "issue_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}",
+    "github:{parent_owner?}/{parent_repo?}"
+   ],
+   "known": [
+    "duplicate_of",
+    "issue_fields[].delete",
+    "issue_fields[].field_name",
+    "issue_fields[].field_option_name",
+    "issue_fields[].value",
+    "issue_number",
+    "labels",
+    "method",
+    "milestone",
+    "parent_issue_number",
+    "state",
+    "state_reason",
+    "title",
+    "type"
+   ],
+   "partial": "refuse",
+   "pay_if": {
+    "assignees": "login",
+    "body": "mention"
+   },
+   "reaches_paths": false
+  },
+  "label_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "color",
+    "description",
+    "method",
+    "name",
+    "new_name"
+   ]
+  },
+  "list_automation_revisions": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "automation_id",
+    "cursor",
+    "perPage"
+   ],
+   "outside": 1
+  },
+  "list_automations": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "page",
+    "perPage",
+    "type"
+   ],
+   "outside": 1
+  },
+  "list_available_automation_tools": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "outside": 1
+  },
+  "list_available_automation_triggers": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "outside": 1
+  },
+  "list_branches": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "page",
+    "perPage"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "list_code_quality_findings": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "direction",
+    "perPage",
+    "state"
+   ],
+   "outside": 1
+  },
+  "list_code_scanning_alerts": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "page",
+    "perPage",
+    "ref",
+    "severity",
+    "state",
+    "tool_name"
+   ],
+   "outside": 1
+  },
+  "list_commits": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "author",
+    "fields",
+    "page",
+    "perPage",
+    "sha",
+    "since",
+    "until"
+   ],
+   "outside": 1,
+   "plain": [
+    "path"
+   ],
+   "reaches_paths": true
+  },
+  "list_dependabot_alerts": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "perPage",
+    "severity",
+    "state"
+   ],
+   "outside": 1
+  },
+  "list_discussion_categories": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo|=.github}"
+   ],
+   "hide": 1,
+   "outside": 1
+  },
+  "list_discussions": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo|=.github}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "category",
+    "direction",
+    "orderBy",
+    "perPage"
+   ],
+   "outside": 1
+  },
+  "list_gists": {
+   "class": "read",
+   "dest": [
+    "github:{username?}"
+   ],
+   "hide": 1,
+   "known": [
+    "page",
+    "perPage",
+    "since"
+   ],
+   "outside": 1
+  },
+  "list_global_security_advisories": {
+   "class": "read",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "affects",
+    "cveId",
+    "cwes",
+    "ecosystem",
+    "ghsaId",
+    "isWithdrawn",
+    "modified",
+    "published",
+    "severity",
+    "type",
+    "updated"
+   ],
+   "outside": 1
+  },
+  "list_issue_fields": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo?}"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "list_issue_types": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo?}"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "list_issues": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "after",
+    "direction",
+    "field_filters[].field_name",
+    "field_filters[].value",
+    "fields",
+    "labels",
+    "orderBy",
+    "perPage",
+    "since",
+    "state"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "list_label": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "perPage"
+   ],
+   "outside": 1
+  },
+  "list_notifications": {
+   "class": "read",
+   "dest": [
+    "github:{owner?}/{repo?}"
+   ],
+   "hide": 1,
+   "known": [
+    "before",
+    "filter",
+    "page",
+    "perPage",
+    "since"
+   ],
+   "outside": 1,
+   "partial": "none"
+  },
+  "list_org_repository_security_advisories": {
+   "class": "read",
+   "dest": [
+    "github:{org}"
+   ],
+   "hide": 1,
+   "known": [
+    "direction",
+    "sort",
+    "state"
+   ],
+   "outside": 1
+  },
+  "list_pull_requests": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "base",
+    "direction",
+    "fields",
+    "head",
+    "page",
+    "perPage",
+    "sort",
+    "state"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "list_releases": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "fields",
+    "page",
+    "perPage"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "list_repository_collaborators": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "affiliation",
+    "page",
+    "perPage"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "list_repository_security_advisories": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "direction",
+    "sort",
+    "state"
+   ],
+   "outside": 1
+  },
+  "list_secret_scanning_alerts": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "hide_secret",
+    "page",
+    "perPage",
+    "resolution",
+    "secret_type",
+    "state"
+   ],
+   "outside": 1
+  },
+  "list_starred_repositories": {
+   "class": "read",
+   "dest": [
+    "github:{username?}"
+   ],
+   "hide": 1,
+   "known": [
+    "direction",
+    "page",
+    "perPage",
+    "sort"
+   ],
+   "outside": 1
+  },
+  "list_tags": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "page",
+    "perPage"
+   ],
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "manage_notification_subscription": {
+   "class": "write",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "action",
+    "notificationID"
+   ]
+  },
+  "manage_repository_notification_subscription": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "action"
+   ]
+  },
+  "mark_all_notifications_read": {
+   "class": "write",
+   "dest": [
+    "github:{owner?}/{repo?}"
+   ],
+   "hide": 1,
+   "known": [
+    "lastReadAt"
+   ],
+   "partial": "none"
+  },
+  "merge_pull_request": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "commit_message",
+    "commit_title",
+    "expectedHeadSha",
+    "merge_method",
+    "pullNumber"
+   ],
+   "reaches_paths": true
+  },
+  "projects_get": {
+   "class": "read",
+   "dest": [
+    "github:{owner}"
+   ],
+   "hide": 1,
+   "known": [
+    "field_id",
+    "field_names",
+    "fields",
+    "item_id",
+    "owner_type",
+    "project_number",
+    "status_update_id",
+    "view_id"
+   ],
+   "outside": 1,
+   "unnamed": {
+    "unless": {
+     "method": [
+      "get_project",
+      "get_project_field",
+      "get_project_item"
+     ]
+    },
+    "why": "get_project_status_update and get_project_view read the node its ID names, wherever it is: owner is unused"
+   }
+  },
+  "projects_list": {
+   "class": "read",
+   "dest": [
+    "github:{owner}"
+   ],
+   "hide": 1,
+   "known": [
+    "after",
+    "before",
+    "field_names",
+    "fields",
+    "method",
+    "owner_type",
+    "perPage",
+    "project_number",
+    "query"
+   ],
+   "outside": 1
+  },
+  "projects_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}",
+    "github:{item_owner?}/{item_repo?}"
+   ],
+   "hide": 1,
+   "known": [
+    "field_name",
+    "filter",
+    "issue_number",
+    "item_id",
+    "item_type",
+    "items[].issue_number",
+    "items[].item_id",
+    "items[].item_owner",
+    "items[].item_repo",
+    "items[].node_id",
+    "iteration_duration",
+    "iterations[].duration",
+    "iterations[].start_date",
+    "iterations[].title",
+    "layout",
+    "name",
+    "owner_type",
+    "project_number",
+    "pull_request_number",
+    "start_date",
+    "status",
+    "target_date",
+    "title",
+    "updated_field.id",
+    "updated_field.name",
+    "updated_field.value",
+    "view_id",
+    "visible_field_names",
+    "visible_fields"
+   ],
+   "partial": "refuse",
+   "pay_if": {
+    "body": "mention"
+   },
+   "unnamed": {
+    "keep": 1,
+    "unless": {
+     "method": [
+      "add_project_item",
+      "update_project_item",
+      "delete_project_item",
+      "create_project_status_update",
+      "create_project_view",
+      "update_project_view",
+      "delete_project_view",
+      "create_project",
+      "create_iteration_field"
+     ]
+    },
+    "why": "update_project_items names its items in items[], which may be in other repos or named by node ID"
+   }
+  },
+  "pull_request_artifact_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "commit_oid",
+    "method",
+    "page",
+    "perPage",
+    "pull_number"
+   ],
+   "outside": 1
+  },
+  "pull_request_artifact_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "commit_oid",
+    "method",
+    "name",
+    "name_key",
+    "pull_number"
+   ],
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "pull_request_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "after",
+    "method",
+    "page",
+    "perPage",
+    "pullNumber"
+   ],
+   "outside": 1,
+   "reaches_paths": true
+  },
+  "pull_request_review_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "commitID",
+    "event",
+    "pullNumber",
+    "resolutionReason",
+    "threadId"
+   ],
+   "pay_if": {
+    "body": "mention"
+   },
+   "reaches_paths": false,
+   "unnamed": {
+    "unless": {
+     "method": [
+      "create",
+      "submit_pending",
+      "delete_pending"
+     ]
+    },
+    "why": "resolve_thread and unresolve_thread act on the thread its threadId names, wherever it is: owner and repo are unused"
+   }
+  },
+  "push_files": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}/{+files[].path}"
+   ],
+   "known": [
+    "branch",
+    "files[].content",
+    "message"
+   ],
+   "note": "judged at each file's path, never at the repo: a to entry of a folder (github:OWNER/REPO/docs/* or github:OWNER/REPO/docs) admits a push whose every file is inside it, and a push with any file outside it is refused; the repo's own entry (github:OWNER/REPO) admits every path in the repo. Takes 20 files at most (each is a place); push more in several calls",
+   "reaches_paths": true
+  },
+  "remove_issue_comment_reaction": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "comment_id",
+    "reaction_id"
+   ]
+  },
+  "remove_issue_reaction": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "reaction_id"
+   ]
+  },
+  "remove_pull_request_review_comment_reaction": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "comment_id",
+    "reaction_id"
+   ]
+  },
+  "remove_sub_issue": {
+   "class": "delete",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "sub_issue_id"
+   ]
+  },
+  "repository_ruleset_read": {
+   "class": "read",
+   "dest": [
+    "github:{owner?}/{repo?}",
+    "github:{org?}",
+    "github:enterprise:{enterprise?}"
+   ],
+   "hide": 1,
+   "known": [
+    "actor_name",
+    "branch",
+    "evaluate_status",
+    "includes_parents",
+    "level",
+    "method",
+    "page",
+    "perPage",
+    "ref",
+    "repository_name",
+    "rule_suite_id",
+    "rule_suite_result",
+    "ruleset_id",
+    "time_period"
+   ],
+   "note": "acts at the level its level field names: owner/repo (both), org, or enterprise (github:enterprise:SLUG); every one the call gives is judged (an owner or a repo alone names nothing: the server never acts on one alone), and a call that gives none names no place",
+   "outside": 1,
+   "partial": "none"
+  },
+  "reprioritize_sub_issue": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "after_id",
+    "before_id",
+    "issue_number",
+    "sub_issue_id"
+   ]
+  },
+  "request_copilot_review": {
+   "class": "pay",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "pullNumber"
+   ],
+   "note": "starts a Copilot code review, which GitHub bills (premium requests, and Actions minutes from June 2026): classed pay, refused on every call in v0",
+   "reaches_paths": true
+  },
+  "request_pull_request_reviewers": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "pullNumber"
+   ],
+   "pay_if": {
+    "reviewers": "login"
+   }
+  },
+  "resolve_review_thread": {
+   "class": "write",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "resolutionReason",
+    "threadID"
+   ],
+   "unnamed": {
+    "why": "it acts on the thread its threadID names, wherever it is"
+   }
+  },
+  "run_automation": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "automation_id",
+    "context",
+    "event"
+   ]
+  },
+  "search_code": {
+   "class": "read",
+   "dest": [],
+   "known": [
+    "fields",
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "note": "its query can name any repo the login can read (repo:OWNER/NAME in the query), and the call names no place of its own: list it only if every repo the login reads may be searched",
+   "outside": 1,
+   "reaches_paths": true
+  },
+  "search_commits": {
+   "class": "read",
+   "dest": [],
+   "known": [
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "note": "its query can name any repo the login can read (repo:OWNER/NAME in the query), and the call names no place of its own: list it only if every repo the login reads may be searched",
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "search_issues": {
+   "class": "read",
+   "dest": [],
+   "known": [
+    "fields",
+    "order",
+    "owner",
+    "page",
+    "perPage",
+    "query",
+    "repo",
+    "sort"
+   ],
+   "note": "its query can name any repo the login can read (repo:OWNER/NAME in the query), and the call names no place of its own: list it only if every repo the login reads may be searched",
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "search_orgs": {
+   "class": "read",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "outside": 1
+  },
+  "search_pull_requests": {
+   "class": "read",
+   "dest": [],
+   "known": [
+    "fields",
+    "order",
+    "owner",
+    "page",
+    "perPage",
+    "query",
+    "repo",
+    "sort"
+   ],
+   "note": "its query can name any repo the login can read (repo:OWNER/NAME in the query), and the call names no place of its own: list it only if every repo the login reads may be searched",
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "search_repositories": {
+   "class": "read",
+   "dest": [],
+   "known": [
+    "minimal_output",
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "note": "its query can find any repo the login can read, private ones included, and the call names no place of its own: list it only if every repo the login reads may be found",
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "search_users": {
+   "class": "read",
+   "dest": [],
+   "known": [
+    "order",
+    "page",
+    "perPage",
+    "query",
+    "sort"
+   ],
+   "note": "its query can find any account on GitHub, and the call names no place of its own",
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "set_issue_fields": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "fields[].confidence",
+    "fields[].date_value",
+    "fields[].delete",
+    "fields[].field_id",
+    "fields[].is_suggestion",
+    "fields[].number_value",
+    "fields[].rationale",
+    "fields[].single_select_option_id",
+    "fields[].text_value",
+    "issue_number"
+   ]
+  },
+  "star_repository": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1
+  },
+  "sub_issue_write": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "after_id",
+    "before_id",
+    "issue_number",
+    "replace_parent",
+    "sub_issue_id"
+   ],
+   "reaches_paths": false,
+   "unnamed": {
+    "keep": 1,
+    "unless": {
+     "method": [
+      "remove",
+      "reprioritize"
+     ]
+    },
+    "why": "add names the sub-issue by sub_issue_id, which may be another repo's issue (and replace_parent takes it from its old parent, wherever that is)"
+   }
+  },
+  "submit_pending_pull_request_review": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "event",
+    "pullNumber"
+   ],
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "ui_get": {
+   "class": "read",
+   "dest": [
+    "github:{owner}/{repo?}"
+   ],
+   "dest_if": {
+    "method": {
+     "issue_types": [
+      "github:{owner}"
+     ]
+    }
+   },
+   "outside": 1,
+   "reaches_paths": false
+  },
+  "unhide_issue_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "comment_id"
+   ]
+  },
+  "unhide_pull_request_review": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "pullNumber",
+    "review_id"
+   ]
+  },
+  "unhide_pull_request_review_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "comment_id"
+   ]
+  },
+  "unresolve_review_thread": {
+   "class": "write",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "threadID"
+   ],
+   "unnamed": {
+    "why": "it acts on the thread its threadID names, wherever it is"
+   }
+  },
+  "unstar_repository": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1
+  },
+  "update_automation": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "automation_id",
+    "continuous_history",
+    "enabled",
+    "model",
+    "name",
+    "prompt",
+    "reasoning_effort",
+    "require_actor_write_permission",
+    "tools",
+    "triggers"
+   ]
+  },
+  "update_code_scanning_alert": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "alertNumber",
+    "create_request",
+    "dismissed_comment",
+    "dismissed_reason",
+    "state"
+   ],
+   "pay_if": {
+    "assignees": "login"
+   }
+  },
+  "update_dependabot_alert": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "alertNumber",
+    "dismissed_comment",
+    "dismissed_reason",
+    "state"
+   ],
+   "pay_if": {
+    "assignees": "login"
+   }
+  },
+  "update_gist": {
+   "class": "write",
+   "dest": [],
+   "hide": 1,
+   "known": [
+    "content",
+    "description",
+    "filename",
+    "gist_id"
+   ]
+  },
+  "update_issue_assignees": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "assignees[].confidence",
+    "assignees[].is_suggestion",
+    "assignees[].login",
+    "assignees[].rationale",
+    "issue_number"
+   ],
+   "pay_if": {
+    "assignees": "login"
+   }
+  },
+  "update_issue_body": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number"
+   ],
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "update_issue_comment": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "comment_id"
+   ],
+   "pay_if": {
+    "body": "mention"
+   },
+   "reaches_paths": false
+  },
+  "update_issue_labels": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "labels[].confidence",
+    "labels[].is_suggestion",
+    "labels[].name",
+    "labels[].rationale"
+   ]
+  },
+  "update_issue_milestone": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "milestone"
+   ]
+  },
+  "update_issue_state": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "confidence",
+    "duplicate_of",
+    "is_suggestion",
+    "issue_number",
+    "rationale",
+    "state",
+    "state_reason"
+   ]
+  },
+  "update_issue_title": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "issue_number",
+    "title"
+   ]
+  },
+  "update_issue_type": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "confidence",
+    "is_suggestion",
+    "issue_number",
+    "issue_type",
+    "rationale"
+   ]
+  },
+  "update_pull_request": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "base",
+    "draft",
+    "maintainer_can_modify",
+    "pullNumber",
+    "state",
+    "title"
+   ],
+   "pay_if": {
+    "body": "mention",
+    "reviewers": "login"
+   },
+   "reaches_paths": false
+  },
+  "update_pull_request_body": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "pullNumber"
+   ],
+   "pay_if": {
+    "body": "mention"
+   }
+  },
+  "update_pull_request_branch": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "known": [
+    "expectedHeadSha",
+    "pullNumber"
+   ],
+   "reaches_paths": true,
+   "unnamed": {
+    "keep": 1,
+    "why": "it merges the base branch into the pull request's head branch, which for a pull request from a fork is in that fork, in another account the call doesn't name"
+   }
+  },
+  "update_pull_request_draft_state": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "draft",
+    "pullNumber"
+   ]
+  },
+  "update_pull_request_state": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "pullNumber",
+    "state"
+   ]
+  },
+  "update_pull_request_title": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "pullNumber",
+    "title"
+   ]
+  },
+  "update_secret_scanning_alert": {
+   "class": "write",
+   "dest": [
+    "github:{owner}/{repo}"
+   ],
+   "hide": 1,
+   "known": [
+    "alertNumber",
+    "resolution",
+    "resolution_comment",
+    "state",
+    "validity"
+   ],
+   "pay_if": {
+    "assignee": "login"
+   }
+  }
+ },
+ "unmapped": "hide"
+}

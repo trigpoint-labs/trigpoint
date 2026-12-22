@@ -1,0 +1,92 @@
+# /etc/trigpoint/wall.nft (root, 0644): the wall on the agent's box (BL7), from the broker's deploy/wall.nft. Loaded
+# by trigpoint-wall.service (nft -f) at boot, before any unit that is walled starts.
+#
+# Loading it again replaces the table whole: the next two lines make the table if it isn't there and then delete it,
+# in the same transaction as the definition below, so a row taken out of this file is out of force after the next
+# load, and nothing is ever appended to the table already loaded (J8 item 5). nft reads the whole file as one
+# transaction: if any line fails (a user named below isn't on this machine), nothing changes, the old table stays as
+# it was, and trigpoint-wall.service fails, so every unit that Requires= it refuses to start.
+#
+# The ports: 781 the daemon's local page, 782 the daemon's agent port, 783 the broker, 784 the door (the model's
+# route), 785 the broker's egress proxy (squid, for its forwarders), 786 and 787 the broker's forwarders (GitHub's,
+# Slack's: where a login is added), 788 the allowlist's egress proxy (trigpoint-egress, the agent's way to the hosts
+# its owner signed: DAEMON_SPEC D24). Every one is under 1024, so the agent's user can't hold one while its service is
+# down.
+# Change one, and change it here, in the units and in the configs (DEPLOY.md says where).
+table inet trigpoint {}
+delete table inet trigpoint
+
+table inet trigpoint {
+  # what the agent's user sent that its rows refuse, counted (review M1): root reads it with
+  # nft list counter inet trigpoint agent_refused (the wall check passes over its numbers, which only grow)
+  counter agent_refused {
+  }
+
+  # the cgroups of the walled units (the broker's, the agent's): each unit's NFTSet= puts its own in as it starts
+  set walled {
+    type cgroupsv2
+  }
+
+  chain in {
+    type filter hook input priority 0; policy accept;
+    iif "lo" accept
+    # nothing from another machine reaches a walled unit's sockets, UDP included
+    socket cgroupv2 level 2 @walled drop
+  }
+
+  chain out {
+    type filter hook output priority 0; policy accept;
+    # answers on the loopback to a connection another process opened (the broker answering the agent, a forwarder
+    # answering a server, squid answering a forwarder)
+    oif "lo" ct direction reply accept
+    # a process of a walled unit that changed to a user without rows here sends nothing
+    socket cgroupv2 level 2 @walled meta skuid != { "agent", "trigpoint-tools", "trigpoint-tools-github", "trigpoint-tools-slack" } reject
+
+    # the agent: the daemon's agent port, the broker and the door, on the loopback; nothing else (no DNS). And the
+    # forwarders, only so that an attempt reaches one and is refused there and recorded (PREREG Amendment 6, BL12):
+    # each serves its own server's user alone, and reads nothing from any other
+    meta skuid "agent" ip daddr 127.0.0.1 tcp dport { 782, 783, 784 } accept
+    meta skuid "agent" ip daddr 127.0.0.1 tcp dport { 786, 787 } accept
+    # and the allowlist's egress proxy, its packets marked so the proxy knows the agent's user by its connection's mark
+    # (net.ipv4.tcp_fwmark_accept = 1): every outside host the agent reaches, it reaches there, as the owner signed
+    meta skuid "agent" ip daddr 127.0.0.1 tcp dport 788 meta mark set 0x788 accept
+    meta skuid "agent" ip6 daddr ::1 tcp dport { 782, 783 } accept
+    meta skuid "agent" counter name "agent_refused" reject
+
+    # the broker: the daemon's agent port, and the egress proxy (its forwarders reach the services through it)
+    meta skuid "trigpoint-tools" ip daddr 127.0.0.1 tcp dport { 782, 785 } accept
+    meta skuid "trigpoint-tools" reject
+
+    # each server: its own forwarder only, never the proxy or the network (it holds a stand-in, never the login). Its
+    # packets there are marked, and the forwarder serves only that mark: the kernel gives an accepted connection its
+    # SYN's mark (net.ipv4.tcp_fwmark_accept = 1, DEPLOY.md), and no walled user can set a mark itself
+    meta skuid "trigpoint-tools-github" ip daddr 127.0.0.1 tcp dport 786 meta mark set 0x786 accept
+    meta skuid "trigpoint-tools-github" reject
+    meta skuid "trigpoint-tools-slack" ip daddr 127.0.0.1 tcp dport 787 meta mark set 0x787 accept
+    meta skuid "trigpoint-tools-slack" reject
+
+    # the allowlist's egress proxy (trigpoint-egress, its own user): the resolver's stub, the daemon's agent port, and
+    # public addresses over TCP; no other loopback address (the box's own addresses go over the loopback too), no
+    # private, shared, link-local, metadata or multicast range, nothing but TCP. Which hosts and ports, of the public
+    # ones, is the signed allowlist's: the proxy asks the daemon about every connection (its answers to the agent on
+    # 788 go out under "oif lo ct direction reply" above). In IPv6, fe80:: to the end is link-local, site-local and
+    # multicast as one range
+    meta skuid "trigpoint-egress" oif "lo" ip daddr 127.0.0.53 meta l4proto { tcp, udp } th dport 53 accept
+    meta skuid "trigpoint-egress" oif "lo" ip daddr 127.0.0.1 tcp dport 782 accept
+    meta skuid "trigpoint-egress" oif "lo" reject
+    meta skuid "trigpoint-egress" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 } reject
+    meta skuid "trigpoint-egress" ip6 daddr { ::/96, ::ffff:0:0/96, ::ffff:0:0:0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/63, 2001::/23, 2001:db8::/32, 2002::/16, 3fff::/20, 5f00::/16, fc00::/7, fe80::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff } reject
+    meta skuid "trigpoint-egress" meta l4proto tcp accept
+    meta skuid "trigpoint-egress" reject
+
+    # the egress proxy (squid, as Ubuntu's user proxy): the resolver's stub for the services' names, and port 443 of
+    # addresses outside this machine's own networks; nothing else on the loopback, no other port
+    meta skuid "proxy" oif "lo" ip daddr 127.0.0.53 udp dport 53 accept
+    meta skuid "proxy" oif "lo" ip daddr 127.0.0.53 tcp dport 53 accept
+    meta skuid "proxy" oif "lo" reject
+    meta skuid "proxy" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } reject
+    meta skuid "proxy" ip6 daddr { ::/127, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8 } reject
+    meta skuid "proxy" tcp dport 443 accept
+    meta skuid "proxy" reject
+  }
+}

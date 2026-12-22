@@ -1,0 +1,24 @@
+# /etc/systemd/system/trigpoint-door-wall.service (root, 0644): loads the agent's network wall (agent-wall.nft) at
+# boot, before the daemon, the door and the egress proxy. Each requires it: without the wall the agent's user could
+# reach the daemon's local page and any host on the Internet, and the proxy's user the box's own services.
+[Unit]
+Description=trigpoint-door: the agent's network wall
+DefaultDependencies=no
+Before=network-pre.target shutdown.target trigpoint-daemon.service trigpoint-door.service trigpoint-egress.service
+Wants=network-pre.target
+# after any other ruleset loader, so a `flush ruleset` of theirs at boot (Ubuntu's stock nftables.service,
+# netfilter-persistent, ufw) runs before this table is loaded, never after it (outside review M5, as the broker's wall
+# unit does). Never enable the stock nftables.service for this: its /etc/nftables.conf begins with `flush ruleset`
+After=local-fs.target nftables.service ufw.service netfilter-persistent.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/trigpoint-door/agent-wall.nft
+# loaded as written, rule by rule (agent-wall-check, from the door's source)
+ExecStartPost=/usr/bin/python3 -I /opt/trigpoint-door/src/deploy/agent-wall-check
+ExecStop=/usr/sbin/nft delete table inet trigpoint_door_wall
+
+[Install]
+WantedBy=multi-user.target

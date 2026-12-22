@@ -1,0 +1,49 @@
+# /etc/systemd/system/trigpoint-egress.service (root, 0644): the allowlist's egress proxy, on the box with the tool
+# broker: it runs behind the broker's wall (trigpoint-wall.service). Without the broker, the door's
+# deploy/trigpoint-egress.service, behind the door's wall, is used instead.
+[Unit]
+Description=trigpoint-egress (the allowlist's egress proxy: the agent's way to the hosts its owner signed)
+Requires=trigpoint-wall.service
+Wants=trigpoint-daemon.service network-online.target
+After=trigpoint-wall.service trigpoint-daemon.service network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=trigpoint-egress
+Group=trigpoint-egress
+# the wall in force before the proxy listens: the live table is the wall's file's, rule by rule, and its out chain has
+# the allowlist's rows exactly (the loopback's answers by connection state, the agent's marked row to 788, this
+# user's rows in order), so an old or edited wall file without them stops it
+ExecStartPre=+/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check egress
+# the agent's user is known by its connection's mark: without net.ipv4.tcp_fwmark_accept every connection would be
+# refused as not the agent's, so the proxy doesn't start (60-trigpoint-egress.conf sets it)
+ExecStartPre=+/bin/sh -c 'test "$(cat /proc/sys/net/ipv4/tcp_fwmark_accept)" = 1 || { echo "trigpoint-egress: net.ipv4.tcp_fwmark_accept is not 1" >&2; exit 1; }'
+# the daemon's checkout, with python3 -I: standard library only, nothing fetched. It asks the daemon on its agent
+# port (782) with its own copy of egress.token, and listens on 127.0.0.1:788
+ExecStart=/usr/bin/python3 -I /opt/trigpoint-daemon/bin/trigpoint-egress serve --port 788 --daemon-port 782 \
+    --token-file /etc/trigpoint-egress/daemon.token --who mark --mark 0x788
+# 788 is under 1024: only it may listen there, so the agent's user can't take the port while it is down
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+# its memory holds egress.token: no core file (it also marks itself not dumpable as it starts)
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateIPC=yes
+ProtectHome=yes
+ProtectSystem=strict
+# nothing of the daemon's, the door's or the broker's to read: it keeps nothing on disk, the daemon keeps the counts
+InaccessiblePaths=-/run/dbus -/var/run/dbus -/run/snapd.socket -/srv/trigpoint-daemon -/var/lib/trigpoint-door -/etc/trigpoint-door -/srv/trigpoint-tools
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryMax=512M
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

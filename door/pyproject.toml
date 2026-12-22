@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trigpoint-door"
+version = "0.1.0"
+description = "The part of the Trigpoint daemon that holds the model key: the agent's harness reaches its model only through it, within the limits the owner signed."
+requires-python = ">=3.11"
+dependencies = []
+license = {text = "Apache-2.0"}
+
+[project.scripts]
+trigpoint-door = "trigpoint_door.cli:entry"
+
+[tool.setuptools]
+packages = ["trigpoint_door"]

@@ -1,0 +1,16 @@
+{
+ "source": "Signed with the Go packages golang.org/x/mod/sumdb/note v0.32.0 and github.com/transparency-dev/formats v0.1.0 (note.NewSignerForCosignatureV1) by interop/c2sp-go. The two signer keys are test-vector keys made from published seeds (sha256 of the strings below); no one uses them.",
+ "log_seed_from": "sha256('test vector: log key')",
+ "witness_seed_from": "sha256('test vector: witness key')",
+ "log_skey": "PRIVATE+KEY+trigpoint/test-vector/record+759e9873+AbGUnzU2H76TPqU+0JGZ/3EK3cgeATHmtpU+2qIFXoUj",
+ "log_vkey": "trigpoint/test-vector/record+759e9873+Abj4WuGJrE9C2Bf4iyk9FgL1vwzWbrHUWeOj8vYvi++Z",
+ "witness_skey": "PRIVATE+KEY+witness.example.invalid+f44646e4+Adhy0CNPgEgfSDoBptYUWwTIaT0MGRw+T5MuvPd+8LDC",
+ "witness_vkey_cosignature_v1": "witness.example.invalid+b18ca32c+BEQNvOL6GYCnT0LWMtrZGpWN9C3m9tp+i/ijt/BYVffW",
+ "witness_vkey_ed25519": "witness.example.invalid+f44646e4+AUQNvOL6GYCnT0LWMtrZGpWN9C3m9tp+i/ijt/BYVffW",
+ "plain_text": "A plain note for the test vectors.\nSecond line.\n",
+ "plain_note_by_go": "A plain note for the test vectors.\nSecond line.\n\n— trigpoint/test-vector/record dZ6Yc63ohxeHsfR4qcw4iGEuo5zbacv5axu7toXP07M0nSVLjotdoh2HP5lSuCPtouNcdhuxuYo9dUXLisiGhHySyQI=\n",
+ "checkpoint_text": "trigpoint/test-vector/record\n8\nXcnaeacGWamtVZy3Ad7ZoqudgjqtL0lgz+Nw7/RgQyg=\n",
+ "checkpoint_note_by_go": "trigpoint/test-vector/record\n8\nXcnaeacGWamtVZy3Ad7ZoqudgjqtL0lgz+Nw7/RgQyg=\n\n— trigpoint/test-vector/record dZ6Yc2Rilr7G2674YukIYjpRvQqCWClaxddhul1hJXCwfaJgprljOu5HK0cfrQm89dh+qTd5Hck9OKC5I9nbtpZRLgM=\n",
+ "checkpoint_cosigned_by_go": "trigpoint/test-vector/record\n8\nXcnaeacGWamtVZy3Ad7ZoqudgjqtL0lgz+Nw7/RgQyg=\n\n— trigpoint/test-vector/record dZ6Yc2Rilr7G2674YukIYjpRvQqCWClaxddhul1hJXCwfaJgprljOu5HK0cfrQm89dh+qTd5Hck9OKC5I9nbtpZRLgM=\n— witness.example.invalid sYyjLAAAAABrBifvjRfPfn+j4cIVBnSPFv+/C/jjQKXiQT6dxl8EGceahiNfdh+k02icyH5f78JY10pLn6jxaeh+FRnuapJVkZIoCg==\n",
+ "go_cosignature_timestamp": 1795565551
+}

@@ -1,0 +1,574 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# trigpoint-vm: the box install (the door's README, and with --broker broker/DEPLOY.md) in an Ubuntu 24.04 VM on a
+# Mac, with Lima. README.md, "On a Mac", says what it does and what it doesn't.
+#
+#   mac/trigpoint-vm [options] up | page | shell | owner | status | stop | destroy | checks
+#
+# Written for the bash macOS ships (3.2). It installs nothing without asking, shares no folder of the Mac's unless
+# --project names one, and takes the model key only at a hidden prompt, which it sends on stdin into the door's key
+# file in the VM: never to a file, an argument, a log or the screen.
+set -u
+umask 077
+
+HERE=$(cd "$(dirname "$0")" && pwd -P)
+TREE=$(dirname "$HERE")
+NAME=trigpoint
+DRY=0
+AGENT=my-agent
+MODEL=claude-sonnet-5-5
+BROKER=0
+OPENROUTER=0
+PROJECT=""
+ALLOWLIST_FROM=""
+CPUS=2
+MEMORY=4
+DISK=20
+OWNER_DIR=""
+SPEND=0
+NEW_KEY=0
+LIMA_MIN=2.0.0
+PROVISION=/usr/local/sbin/trigpoint-mac-provision
+TP_KEY=""
+PYTHON=""
+
+say() { echo "trigpoint-vm: $*"; }
+die() { echo "trigpoint-vm: $*" >&2; exit 1; }
+
+usage() {
+    cat <<EOF
+Usage: mac/trigpoint-vm [options] COMMAND
+
+Commands:
+  up        make the VM (or start it) and install the box in it: asks before anything is installed on this Mac
+  page      print the daemon's local page link (one use) and open it in your browser
+  shell     a terminal in the VM as the agent's user, where Claude Code runs (it reaches its model, the
+            daemon, the hosts on the allowlist you signed, and with --broker GitHub and Slack: nothing else)
+  owner     a terminal in the VM as its admin user (sudo): the owner's side
+  status    the VM, and the units in it
+  stop      stop the VM
+  destroy   delete the VM (asks first; your owner folder on this Mac is kept)
+  checks    the VM's own checks (no folder of the Mac's, no sudo or key for the agent, the wall)
+  allowlist import [FOLDER...]   read the agent's setup on this Mac (default ~/.hermes) and propose its allowlist:
+                                 the hosts it may reach; you sign it once on the local page
+  allowlist add HOST[:PORT]      propose one more host, for one signature on the local page
+  allowlist show                 the allowlist in force, today's counts, the hosts tried and refused
+
+Options:
+  --name NAME          the VM's name (default: trigpoint)
+  --agent NAME         the agent's name at the door (default: my-agent)
+  --model MODEL        the model the door allows (default: claude-sonnet-5-5)
+  --openrouter         the key is OpenRouter's (the door's README, step 4b)
+EOF
+    if [ -d "$TREE/broker" ]; then
+        echo "  --broker             add the tool broker (broker/DEPLOY.md, \"Install, in order\")"
+    fi
+    cat <<EOF
+  --project PATH       share this one folder with the VM, read-write: the agent can read and change all of it
+  --allowlist-from DIR with up: at its end, propose the allowlist from this folder on the Mac (allowlist import)
+  --cpus N --memory GIB --disk GIB   the VM's size (default: 2, 4, 20)
+  --owner-dir PATH     where the owner key and the disc are kept on this Mac (default: ~/trigpoint-owner/NAME)
+  --new-key            with up: type the model key again, replacing the one in the VM
+  --spend              with checks: also make the door README's model calls (a few tokens on your key)
+  --dry-run            print every command it would run on this Mac, and run none
+EOF
+}
+
+# ---- running things ----
+
+show() {   # print a command as it would run
+    printf '+'
+    printf ' %q' "$@"
+    printf '\n'
+}
+x() {      # run a command on the Mac, or print it with --dry-run
+    if [ "$DRY" = 1 ]; then show "$@"; return 0; fi
+    "$@"
+}
+vm() {     # the install's own command in the VM, as root
+    x limactl shell --workdir / "$NAME" -- sudo "$PROVISION" "$@"
+}
+vm_query() {   # its output; nothing with --dry-run (as for a new VM)
+    if [ "$DRY" = 1 ]; then show limactl shell --workdir / "$NAME" -- sudo "$PROVISION" "$@" >&2; return 0; fi
+    limactl shell --workdir / "$NAME" -- sudo "$PROVISION" "$@" 2>/dev/null < /dev/null
+}
+
+ask() {    # QUESTION: yes or no, from the terminal
+    local a
+    if [ "$DRY" = 1 ]; then echo "(would ask: $1 [y/N])"; return 0; fi
+    printf '%s [y/N] ' "$1"
+    IFS= read -r a || a=""
+    case $a in y|Y|yes|YES|Yes) return 0;; *) return 1;; esac
+}
+
+version_ge() {   # A B: A >= B, for dotted numbers
+    local a b i x y
+    a=$(echo "$1" | tr '.' ' ')
+    b=$(echo "$2" | tr '.' ' ')
+    i=1
+    while [ $i -le 3 ]; do
+        x=$(echo "$a" | awk -v n=$i '{print ($n == "" ? 0 : $n) + 0}')
+        y=$(echo "$b" | awk -v n=$i '{print ($n == "" ? 0 : $n) + 0}')
+        [ "$x" -gt "$y" ] && return 0
+        [ "$x" -lt "$y" ] && return 1
+        i=$((i + 1))
+    done
+    return 0
+}
+
+vm_status() {   # Running, Stopped, or nothing when there is no such VM
+    if [ "$DRY" = 1 ]; then show limactl list --format '{{.Status}}' "$NAME" >&2; return 0; fi
+    limactl list --format '{{.Status}}' "$NAME" 2>/dev/null < /dev/null | head -1
+}
+
+# ---- what this Mac needs ----
+
+find_brew() {
+    local b
+    for b in "$(command -v brew 2>/dev/null)" /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        [ -n "$b" ] && [ -x "$b" ] && { echo "$b"; return 0; }
+    done
+    return 1
+}
+
+need_brew() {
+    BREW=$(find_brew) && return 0
+    if [ "$DRY" = 1 ]; then
+        echo "(Homebrew isn't here: on a Mac without it, this stops, says how to install it, and installs nothing)"
+        BREW=brew
+        return 0
+    fi
+    cat >&2 <<'EOF'
+trigpoint-vm: Homebrew isn't installed, and this script never installs it for you.
+  Lima, the VM tool this uses, comes from Homebrew. To go on:
+  1. Install Homebrew yourself, from https://brew.sh (read what its install line does first; it asks for your
+     password, and may install Apple's command line tools).
+  2. Open a new Terminal window, so brew is on your PATH.
+  3. Run this command again.
+Nothing was changed.
+EOF
+    exit 1
+}
+
+need_lima() {
+    local v
+    if ! command -v limactl >/dev/null 2>&1; then
+        need_brew
+        say "Lima isn't installed. It comes from Homebrew: brew install lima (Lima is Apache-2.0, a CNCF project)."
+        ask "Install Lima now with 'brew install lima'?" || die "nothing was installed: install Lima yourself, or answer y"
+        x "$BREW" install lima || die "brew install lima failed"
+        [ "$DRY" = 1 ] && return 0
+    fi
+    [ "$DRY" = 1 ] && ! command -v limactl >/dev/null 2>&1 && return 0
+    v=$(limactl --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+    [ -n "$v" ] || die "limactl --version says no version"
+    if ! version_ge "$v" "$LIMA_MIN"; then
+        need_brew
+        say "Lima $v is older than $LIMA_MIN, which this needs (plain mode with a static port forward)."
+        ask "Upgrade it now with 'brew upgrade lima'?" || die "nothing was changed: Lima $LIMA_MIN or later is needed"
+        x "$BREW" upgrade lima || die "brew upgrade lima failed"
+    fi
+}
+
+find_python() {   # a Python 3.11 or later for the disc's tools, which run here, where the owner key stays
+    local p c
+    for c in python3.14 python3.13 python3.12 python3.11 python3 /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+        p=$(command -v "$c" 2>/dev/null) || continue
+        "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null && { echo "$p"; return 0; }
+    done
+    return 1
+}
+
+need_python() {
+    PYTHON=$(find_python) && return 0
+    need_brew
+    say "The owner key is made on this Mac, with the disc's tools, which need Python 3.11 or later; this Mac's"
+    say "python3 is older (the Xcode tools' is 3.9)."
+    ask "Install Python 3.12 now with 'brew install python@3.12'?" || die "nothing was installed: Python 3.11 or later is needed"
+    x "$BREW" install python@3.12 || die "brew install python@3.12 failed"
+    [ "$DRY" = 1 ] && { PYTHON=python3.12; return 0; }
+    PYTHON=$(find_python) || die "no Python 3.11 or later found after the install: open a new Terminal window and run this again"
+}
+
+# ---- the release, the owner's disc, the key ----
+
+release_tar() {   # the release this script is part of, as a tar on stdout: tracked files only in a git checkout
+    if [ -d "$TREE/.git" ] && git -C "$TREE" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+        git -C "$TREE" archive --format=tar HEAD
+    else
+        # a release unpacked from an archive: everything but what could hold a secret or a local build, never opened
+        COPYFILE_DISABLE=1 tar -C "$TREE" -cf - \
+            --exclude .git --exclude .venv --exclude venv --exclude __pycache__ --exclude node_modules \
+            --exclude .DS_Store --exclude '.env' --exclude '.env.*' --exclude '*.env' --exclude '*.key' \
+            --exclude '*.token' --exclude '*.pass' --exclude '*.pem' --exclude '*.p12' --exclude '*.pfx' \
+            --exclude 'id_rsa*' --exclude 'id_dsa*' --exclude 'id_ecdsa*' --exclude 'id_ed25519*' --exclude .netrc \
+            --exclude .npmrc --exclude .pypirc --exclude .git-credentials .
+    fi
+}
+
+# shellcheck disable=SC2016  # run by sh in the VM: its $ are the VM's
+BOOTSTRAP='set -eu
+umask 077
+install -d -m 0700 /root/trigpoint-mac
+t=$(mktemp /root/trigpoint-mac/release.XXXXXX)
+cat > "$t"
+d=$(mktemp -d /root/trigpoint-mac/src.XXXXXX)
+tar -x --no-same-owner --warning=no-unknown-keyword -C "$d" -f "$t"
+install -d -m 0755 /usr/local/lib/trigpoint-mac
+install -m 0755 "$d/mac/vm/provision.sh" /usr/local/sbin/trigpoint-mac-provision
+install -m 0644 "$d/mac/vm/readme-steps.sh" "$d/mac/vm/vm-checks.sh" /usr/local/lib/trigpoint-mac/
+mv -f "$t" /root/trigpoint-mac/release.tar
+case "$d" in /root/trigpoint-mac/src.*) rm -rf -- "$d";; esac
+echo "trigpoint-vm: the release is in the VM"'
+
+send_release() {
+    if [ "$DRY" = 1 ]; then
+        if [ -d "$TREE/.git" ]; then echo "+ git -C $(printf %q "$TREE") archive --format=tar HEAD \\"
+        else echo "+ COPYFILE_DISABLE=1 tar -C $(printf %q "$TREE") -cf - --exclude .git --exclude '*.key' --exclude '.env' ... . \\"; fi
+        echo "  | limactl shell --workdir / $NAME -- sudo sh -c '(unpack it in /root/trigpoint-mac; install mac/vm/ there)'"
+        return 0
+    fi
+    release_tar | limactl shell --workdir / "$NAME" -- sudo sh -c "$BOOTSTRAP" || die "the release didn't reach the VM"
+}
+
+OWNER_MARK=.made-by-trigpoint-vm
+
+make_owner_disc() {   # the door's README step 2, on this Mac: the owner key stays here
+    local disc="$OWNER_DIR/my-agent" out shim
+    if [ -f "$OWNER_DIR/$OWNER_MARK" ] && [ -d "$disc/place" ]; then
+        say "the owner's disc is made already: $disc"
+        return 0
+    fi
+    if [ -e "$disc" ]; then
+        die "$disc is there, and this script didn't make it: it reads nothing in it. Move it aside, or give --owner-dir another folder"
+    fi
+    need_python
+    say "the door's README, step 2, on this Mac: the owner key, the log key and the place, in $disc"
+    if [ "$DRY" = 1 ]; then
+        show mkdir -p "$OWNER_DIR"
+        echo "+ (cd $(printf %q "$OWNER_DIR") && the door README's step 2, with python3 = $PYTHON:"
+        declare -f blk_door_2 | sed 's/^/    /'
+        echo "  )"
+        return 0
+    fi
+    { mkdir -p "$OWNER_DIR" && chmod 0700 "$OWNER_DIR"; } || die "can't make $OWNER_DIR"
+    : > "$OWNER_DIR/$OWNER_MARK"
+    shim=$(mktemp -d "${TMPDIR:-/tmp}/trigpoint-vm.XXXXXX") || die "no temporary folder"
+    ln -s "$PYTHON" "$shim/python3"
+    out=$( cd "$OWNER_DIR" && PATH="$shim:$PATH" TP_TREE="$TREE" bash -ec "$(declare -f blk_door_2); blk_door_2" 2>&1 )
+    local rc=$?
+    rm -f "$shim/python3"; rmdir "$shim"
+    echo "$out" | grep -v -i 'private' | sed 's/^/  /'
+    { [ $rc = 0 ] && echo "$out" | grep -qx 'result: consistent-unwitnessed'; } \
+        || die "step 2 didn't end with 'result: consistent-unwitnessed' (exit $rc): nothing went to the VM"
+    chmod 0700 "$disc/keys"
+    say "the owner key is $disc/keys/owner.key: it stays on this Mac, never in the VM"
+}
+
+send_place() {   # place, keys/log.key and keys/owner.vkey, to /root in the VM (never keys/owner.key)
+    local disc="$OWNER_DIR/my-agent"
+    if [ "$DRY" = 1 ]; then
+        echo "+ (cd $(printf %q "$disc") && COPYFILE_DISABLE=1 tar -cf - place keys/log.key keys/owner.vkey) \\"
+        echo "  | limactl shell --workdir / $NAME -- sudo $PROVISION receive-place"
+        return 0
+    fi
+    [ -f "$OWNER_DIR/$OWNER_MARK" ] || die "$OWNER_DIR wasn't made by this script: it sends nothing from it"
+    ( cd "$disc" && COPYFILE_DISABLE=1 tar -cf - place keys/log.key keys/owner.vkey ) \
+        | limactl shell --workdir / "$NAME" -- sudo "$PROVISION" receive-place || die "the place didn't reach the VM"
+}
+
+read_key() {
+    local tries=0
+    if [ "$DRY" = 1 ]; then echo "(would read the model key at a hidden prompt, here on the Mac: read -rs)"; return 0; fi
+    while [ -z "$TP_KEY" ]; do
+        tries=$((tries + 1))
+        [ $tries -gt 3 ] && die "no key typed: nothing was sent"
+        IFS= read -rs -p "Your model key (hidden as you type or paste it; it goes only into the VM's door): " TP_KEY || true
+        echo >&2
+        case $TP_KEY in *' '*|*'	'*) say "that has a space in it: type it again"; TP_KEY="";; esac
+    done
+}
+
+send_key() {
+    local replace=""
+    [ "$NEW_KEY" = 1 ] && replace=--replace
+    if [ "$DRY" = 1 ]; then
+        printf '%s\n' "+ printf '%s\\n' \"\$TP_KEY\" | limactl shell --workdir / $NAME -- sudo $PROVISION key $replace"
+        echo "  (the key on stdin from a shell builtin: never an argument, a file or the screen)"
+        return 0
+    fi
+    # printf is bash's own builtin: the key is in no process's arguments
+    printf '%s\n' "$TP_KEY" | limactl shell --workdir / "$NAME" -- sudo "$PROVISION" key $replace
+    local rc=$?
+    TP_KEY=""
+    unset TP_KEY
+    [ $rc = 0 ] || die "the key step failed in the VM (the key went nowhere else)"
+}
+
+# ---- commands ----
+
+notice() {
+    local arch
+    arch=$(uname -m)
+    cat <<EOF
+
+What 'trigpoint-vm up' does on this Mac:
+  - makes a VM named '$NAME' with Lima (Apple's Virtualization framework): Ubuntu 24.04, $arch, pinned by digest
+    (a download of about 0.6 GB, kept in Lima's cache). It uses $CPUS CPUs and $MEMORY GiB of memory while it runs,
+    and a disk of up to $DISK GiB in ~/.lima/$NAME (it grows as it fills; a few GB at first).
+  - shares no folder of this Mac's with the VM$( [ -n "$PROJECT" ] && echo ", but the one --project names" ).
+  - forwards one port: the daemon's local page, to http://localhost:781 on this Mac. Lima listens on port 781 on
+    every address but closes any connection that isn't from this Mac itself. If macOS asks whether to let it
+    accept incoming connections, Deny is fine.
+  - makes the owner key and the disc on this Mac, in $OWNER_DIR (the owner key never goes to the VM), then
+    installs the box in the VM as the door's README says$( [ "$BROKER" = 1 ] && echo ", then broker/DEPLOY.md" ):
+    apt packages, Node.js and Claude Code, from the Internet, in the VM. The first install can take a while (it downloads an Ubuntu image and builds the parts).
+  - asks for your model key once, hidden, and sends it straight into the door's key file in the VM.
+  - walls the agent off: in the VM it reaches its model (through the door), the daemon$( [ "$BROKER" = 1 ] && echo ", GitHub, Slack" )
+    and the hosts on the allowlist you sign (a preview); everything else it asks the proxy for is refused and
+    recorded, and a connection that goes around the proxy is dropped by the wall, with no row. The list starts
+    empty: hosts the agent tries show on the local page's Limits, unticked, for you to tick and sign.
+    Nothing puts the agent's signed instructions where Claude Code reads them: that is yours to do.
+  - macOS may ask for your password (Homebrew, or the firewall).
+Nothing is installed on this Mac without asking first. 'mac/trigpoint-vm destroy' takes the VM away.
+
+EOF
+}
+
+project_warning() {
+    cat <<EOF
+
+WARNING: --project shares $PROJECT with the VM, read-write. The agent can read everything in it, and change or
+delete any of it (as far as the folder's own permissions let any user of the VM). Anything it writes there, a script,
+a git hook, a build file, you might later run on this Mac, outside the VM. Never share your home folder or a folder
+that holds keys, .env files or other logins.
+
+EOF
+}
+
+cmd_up() {
+    local st state need_key=0
+    if [ "$(uname -s)" != Darwin ] && [ "$DRY" = 0 ] && [ "${TRIGPOINT_VM_TEST:-}" != 1 ]; then
+        die "this is for macOS. On Linux, follow the door's README on the box itself."
+    fi
+    [ "$BROKER" = 0 ] || [ -d "$TREE/broker" ] || die "--broker: this release has no broker/"
+    if [ -n "$PROJECT" ]; then
+        [ -d "$PROJECT" ] || die "--project: $PROJECT isn't a folder"
+        PROJECT=$(cd "$PROJECT" && pwd -P)
+        case "$PROJECT" in
+            /|"$HOME"|"$(cd "$HOME" && pwd -P)") die "--project: never / or your home folder: name one project's folder";;
+        esac
+        case "$HOME/" in "$PROJECT"/*) die "--project: $PROJECT holds your home folder";; esac
+        [ -e "$PROJECT/.ssh" ] && die "--project: $PROJECT holds a .ssh folder"
+    fi
+    need_lima
+    st=$(vm_status)
+    if [ -z "$st" ]; then
+        notice
+        [ -n "$PROJECT" ] && project_warning
+        ask "Go ahead?" || die "nothing was changed"
+        need_key=1
+        # ask for the key now, while you are here: it waits in this shell's memory only, until the door is ready
+        read_key
+        x limactl validate "$HERE/lima.yaml" || die "Lima doesn't take mac/lima.yaml (Lima $LIMA_MIN or later?)"
+        if [ -n "$PROJECT" ]; then
+            x limactl create --name="$NAME" --tty=false --cpus="$CPUS" --memory="$MEMORY" --disk="$DISK" \
+                --set '.plain = false' --mount "$PROJECT:w" "$HERE/lima.yaml" || die "limactl create failed"
+        else
+            x limactl create --name="$NAME" --tty=false --cpus="$CPUS" --memory="$MEMORY" --disk="$DISK" \
+                "$HERE/lima.yaml" || die "limactl create failed"
+        fi
+        x limactl start --tty=false "$NAME" || die "limactl start failed: limactl list, and ~/.lima/$NAME/ha.stderr.log, say why"
+    else
+        [ -n "$PROJECT" ] && die "--project is set when the VM is made: this one exists (destroy it, then up --project)"
+        if [ "$st" != Running ]; then
+            x limactl start --tty=false "$NAME" || die "limactl start failed"
+        fi
+    fi
+    state=$(vm_query state)
+    case $state in
+        *complete*)
+            say "the box install in '$NAME' is done"
+            if [ "$NEW_KEY" = 1 ]; then read_key; send_key; fi
+            say "next: mac/trigpoint-vm page   (the local page), or mac/trigpoint-vm shell   (the agent's terminal)"
+            return 0;;
+    esac
+    send_release
+    local flags="--agent $AGENT --model $MODEL"
+    [ "$BROKER" = 1 ] && flags="$flags --broker"
+    [ "$OPENROUTER" = 1 ] && flags="$flags --openrouter"
+    # shellcheck disable=SC2086  # the flags are checked words
+    vm box $flags < /dev/null || die "the install stopped in the VM, at the door's README step 1 (its lines are above)"
+    case $state in
+        *door_3*) ;;
+        *) make_owner_disc; send_place;;
+    esac
+    vm daemon < /dev/null || die "the install stopped in the VM, at the door's README step 3 (its lines are above)"
+    case $state in
+        *" key"*) [ "$NEW_KEY" = 1 ] && { read_key; send_key; };;
+        *) [ -n "$TP_KEY" ] || [ "$need_key" = 1 ] || read_key
+           send_key;;
+    esac
+    vm door < /dev/null || die "the install stopped in the VM, at the door's README step 4 or 5 (its lines are above)"
+    if [ "$BROKER" = 1 ]; then
+        vm broker < /dev/null || die "the install stopped in the VM, in broker/DEPLOY.md's steps (their lines are above)"
+        say "left to you, the owner, with the broker (README, On a Mac): the tool list, signed on the local page;"
+        say "GitHub's server program; each service's login and its pin (broker/DEPLOY.md, Install, in order, 2, 6, 10)"
+    fi
+    if [ -n "$ALLOWLIST_FROM" ]; then allowlist_import "$ALLOWLIST_FROM"; fi
+    say "done. Next:"
+    say "  mac/trigpoint-vm page     the local page, in your browser (set up signing there: README, On a Mac)"
+    say "  mac/trigpoint-vm shell    a terminal as the agent's user; run claude there"
+    say "  mac/trigpoint-vm checks   the VM's checks"
+}
+
+# ---- the allowlist (the daemon's README, The allowlist) ----
+
+allowlist_import() {   # FOLDER...: read here, on the Mac; only the hosts to add go into the VM, never a key
+    local d j a=() n
+    need_python
+    [ $# -gt 0 ] || set -- "$HOME/.hermes"
+    for d in "$@"; do
+        [ -d "$d" ] || die "allowlist import: $d isn't a folder"
+        if [ -e "$d/config.yaml" ] || [ -e "$d/cli-config.yaml" ]; then a+=(--hermes "$d")
+        elif [ -e "$d/.mcp.json" ] || [ -e "$d/.claude.json" ] || [ -d "$d/.claude" ]; then a+=(--claude-code "$d" --scan "$d")
+        else a+=(--scan "$d"); fi
+    done
+    if [ "$DRY" = 1 ]; then show "$PYTHON" -I "$TREE/daemon/bin/trigpoint-daemon" allowlist import "${a[@]}" --json FILE; return 0; fi
+    j=$(mktemp "${TMPDIR:-/tmp}/trigpoint-allowlist.XXXXXX") || die "no temporary file"
+    "$PYTHON" -I "$TREE/daemon/bin/trigpoint-daemon" allowlist import "${a[@]}" --json "$j" \
+        || { rm -f "$j"; die "allowlist import stopped (its line is above)"; }
+    n=$("$PYTHON" -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["add"]))' "$j")
+    if [ "$n" = 0 ]; then rm -f "$j"; say "nothing to propose: no host found that the agent's list could hold"; return 0; fi
+    if ask "Propose these $n host(s) to the VM's daemon, as suggestions to read and tick on the local page?"; then
+        limactl shell --workdir / "$NAME" -- sudo "$PROVISION" propose-list < "$j" || { rm -f "$j"; die "the proposal didn't reach the VM's daemon"; }
+        say "proposed: on the local page (mac/trigpoint-vm page, Today, Needs you) read each line, tick the ones the agent needs (none starts ticked), and sign once"
+    else say "nothing was proposed"; fi
+    rm -f "$j"
+}
+
+cmd_allowlist() {
+    local sub=${ALARGS[0]:-}
+    case $sub in
+        import) allowlist_import "${ALARGS[@]:1}";;
+        add) [ ${#ALARGS[@]} = 2 ] || die "allowlist add HOST[:PORT]"
+             vm allowlist-add "${ALARGS[1]}" < /dev/null || die "not proposed (the line above says why)"
+             say "proposed: sign it on the local page (mac/trigpoint-vm page, then Limits)";;
+        show) vm allowlist-show < /dev/null;;
+        *) die "allowlist import [FOLDER...] | add HOST[:PORT] | show";;
+    esac
+}
+
+cmd_page() {
+    local out link
+    [ "$(vm_status)" = Running ] || [ "$DRY" = 1 ] || die "the VM '$NAME' isn't running: mac/trigpoint-vm up"
+    if [ "$DRY" = 1 ]; then
+        vm page-link
+        echo "+ open 'http://localhost:781/open?t=...'   (the link the daemon printed)"
+        return 0
+    fi
+    out=$(limactl shell --workdir / "$NAME" -- sudo "$PROVISION" page-link 2>&1)
+    link=$(echo "$out" | grep -oE 'http://localhost:781/open\?t=[A-Za-z0-9_.~%-]+' | head -1)
+    [ -n "$link" ] || die "the daemon gave no link: $(echo "$out" | tail -2)"
+    echo "The local page (this link lets one browser in, once):"
+    echo "  $link"
+    open "$link" 2>/dev/null || say "open it in your browser"
+}
+
+cmd_shell() {
+    [ "$(vm_status)" = Running ] || [ "$DRY" = 1 ] || die "the VM '$NAME' isn't running: mac/trigpoint-vm up"
+    say "a terminal as the agent's user ('agent'): no sudo, its network the wall's (its model, the daemon, the hosts on the signed allowlist through the egress proxy, and the broker's tools, if any; nothing else). exit to leave."
+    vm agent-shell
+}
+
+cmd_owner() {
+    [ "$(vm_status)" = Running ] || [ "$DRY" = 1 ] || die "the VM '$NAME' isn't running: mac/trigpoint-vm up"
+    say "a terminal as the VM's admin user ('lima', with sudo): the owner's side. exit to leave."
+    x limactl shell --workdir / "$NAME"
+}
+
+cmd_status() {
+    local st
+    need_lima
+    st=$(vm_status)
+    if [ -z "$st" ] && [ "$DRY" = 0 ]; then say "no VM named '$NAME'"; return 0; fi
+    x limactl list "$NAME"
+    if [ "$st" = Running ] || [ "$DRY" = 1 ]; then vm status; fi
+}
+
+cmd_stop() {
+    x limactl stop "$NAME"
+}
+
+cmd_destroy() {
+    local a
+    [ -n "$(vm_status)" ] || [ "$DRY" = 1 ] || { say "no VM named '$NAME'"; return 0; }
+    echo "This deletes the VM '$NAME' and everything in it: the daemon's record (the place), the door's log and key."
+    echo "Your owner folder on this Mac is kept: ${OWNER_DIR}."
+    if [ "$DRY" = 0 ]; then
+        printf "Type the VM's name (%s) to delete it: " "$NAME"
+        IFS= read -r a || a=""
+        [ "$a" = "$NAME" ] || die "not deleted"
+    fi
+    if [ "$DRY" = 1 ]; then show limactl stop --force "$NAME"; else limactl stop --force "$NAME" >/dev/null 2>&1; fi
+    x limactl delete "$NAME" || die "limactl delete failed"
+    say "deleted"
+}
+
+cmd_checks() {
+    local f=""
+    [ "$SPEND" = 1 ] && f="--spend"
+    # shellcheck disable=SC2086
+    vm checks $f
+}
+
+# ---- options ----
+
+[ -r "$HERE/owner-steps.sh" ] || die "mac/owner-steps.sh is missing from this release"
+# shellcheck source=owner-steps.sh
+. "$HERE/owner-steps.sh"
+
+CMD=""
+ALARGS=()
+while [ $# -gt 0 ]; do
+    case $1 in
+        --name) NAME=${2:-}; shift 2;;
+        --agent) AGENT=${2:-}; shift 2;;
+        --model) MODEL=${2:-}; shift 2;;
+        --broker) BROKER=1; shift;;
+        --openrouter) OPENROUTER=1; shift;;
+        --project) PROJECT=${2:-}; shift 2;;
+        --allowlist-from) ALLOWLIST_FROM=${2:-}; shift 2;;
+        --cpus) CPUS=${2:-}; shift 2;;
+        --memory) MEMORY=${2:-}; shift 2;;
+        --disk) DISK=${2:-}; shift 2;;
+        --owner-dir) OWNER_DIR=${2:-}; shift 2;;
+        --new-key) NEW_KEY=1; shift;;
+        --spend) SPEND=1; shift;;
+        --dry-run) DRY=1; shift;;
+        -h|--help|help) usage; exit 0;;
+        -*) usage >&2; die "unknown option $1";;
+        *) if [ "$CMD" = allowlist ]; then ALARGS+=("$1"); shift; continue; fi
+           [ -z "$CMD" ] || die "one command at a time"; CMD=$1; shift;;
+    esac
+done
+echo "$NAME" | grep -qE '^[a-z][a-z0-9-]{0,30}$' || die "--name: lowercase letters, digits and -"
+echo "$AGENT" | grep -qE '^[a-z0-9][a-z0-9-]{0,31}$' || die "--agent: lowercase letters, digits and -"
+echo "$MODEL" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._/:-]{0,99}$' || die "--model: letters, digits and . _ / : -"
+for n in "$CPUS" "$MEMORY" "$DISK"; do echo "$n" | grep -qE '^[1-9][0-9]{0,2}$' || die "--cpus, --memory and --disk are whole numbers"; done
+[ -n "$OWNER_DIR" ] || OWNER_DIR="$HOME/trigpoint-owner/$NAME"
+[ "$DRY" = 1 ] && say "dry run: every command on this Mac is printed, and none is run"
+
+case $CMD in
+    up) cmd_up;;
+    page) cmd_page;;
+    shell) cmd_shell;;
+    owner) cmd_owner;;
+    status) cmd_status;;
+    stop) cmd_stop;;
+    destroy) cmd_destroy;;
+    checks) cmd_checks;;
+    allowlist) cmd_allowlist;;
+    "") usage; exit 2;;
+    *) usage >&2; die "no command '$CMD'";;
+esac

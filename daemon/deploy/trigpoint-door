@@ -1,0 +1,4 @@
+#!/bin/sh
+# /opt/trigpoint-door/bin/trigpoint-door (root, 0755): runs the door from its source, door/ at the pinned tree, in
+# /opt/trigpoint-door/src (root's), with python3 -I: no pip, nothing fetched (trigpoint-door.pin.json).
+exec /usr/bin/python3 -I -c 'import sys; sys.path.insert(0, "/opt/trigpoint-door/src"); from trigpoint_door.cli import entry; entry()' "$@"

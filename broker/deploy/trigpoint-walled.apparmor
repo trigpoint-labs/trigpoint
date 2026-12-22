@@ -1,0 +1,56 @@
+# /etc/apparmor.d/trigpoint-walled (root, 0644): the AppArmor profile the broker's and the agent's units run under
+# (AppArmorProfile=trigpoint-walled in trigpoint-broker.service and agent.service; J14 item 4). It allows what the
+# units allow without it, and denies what would let one unit signal the other through the machine with no packet and
+# no file: reading /proc/PID/net, the socket tables, where each could read the ports, addresses and socket names the
+# other picks (the box team's J14 BX-L3); a file lock outside what each writes of its own (J15 item 5); the network
+# devices' counters in /sys (J15 low L6); and tracing another process (J15 item 1). Every program the units run (Claude Code and its tools, the
+# broker, GitHub's server, the Slack connector) runs under it, and so do their children (ix).
+#
+# Loaded by DEPLOY.md (apparmor_parser -r -W /etc/apparmor.d/trigpoint-walled), and checked loaded by the wall's
+# start (trigpoint-wall-check systemd) and status. Where AppArmor is off the units' line does nothing, and the
+# channel remains: DEPLOY.md says so, and so does the wall's start in the journal.
+#
+# Written for AppArmor 3.0's rules (abi 3.0): a kernel that mediates more (AppArmor 4's user namespaces, io_uring,
+# message queues) doesn't mediate those for this profile, so they stay as the units' own lines leave them.
+abi <abi/3.0>,
+
+include <tunables/global>
+
+profile trigpoint-walled flags=(attach_disconnected,mediate_deleted) {
+  # what the units' own lines allow, as if there were no profile, but file locks (k)
+  /{,**} rwlmix,
+  # file locks only on what a unit writes of its own (J15 item 5): a lock on a file both units can read (/etc/os-release)
+  # would pass bits between them with no packet and no write. The two units share none of these: each has its own /tmp,
+  # /dev/shm and /run/lock; the agent's work and home are out of the broker's sight, and the broker's state and the
+  # servers' homes out of the agent's
+  /srv/trigpoint-tools/{,**} k,
+  /var/lib/trigpoint-tools-*/{,**} k,
+  /srv/agent/work/{,**} k,
+  /home/agent/{,**} k,
+  /tmp/{,**} k,
+  /var/tmp/{,**} k,
+  /dev/shm/{,**} k,
+  /run/lock/{,**} k,
+  capability,
+  network,
+  signal,
+  ptrace,
+  unix,
+  mount,
+  umount,
+  pivot_root,
+  dbus,
+
+  # no process traces another (a debugger's attach, /proc/PID/mem, pidfd_getfd): with Yama's ptrace_scope at 0 a
+  # process of the agent's could otherwise take Claude Code's output descriptor (J15 item 1)
+  deny ptrace (trace),
+
+  # the network devices' counters (bytes and packets on lo and each card: J15 low L6), which another unit's traffic moves
+  deny /sys/class/net/{,**} r,
+  deny /sys/devices/**/net/{,**} r,
+
+  # the socket tables, under every process and thread (/proc/net is a link to /proc/self/net)
+  deny @{PROC}/net/{,**} rwklx,
+  deny @{PROC}/*/net/{,**} rwklx,
+  deny @{PROC}/*/task/*/net/{,**} rwklx,
+}

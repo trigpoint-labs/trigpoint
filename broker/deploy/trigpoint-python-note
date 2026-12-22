@@ -1,0 +1,14 @@
+#!/bin/sh
+# /opt/trigpoint-broker/deploy/trigpoint-python-note: run by apt after it changes packages (80trigpoint-python). Says
+# in the journal when the Python program the Slack connector is pinned to has changed since apt last ran: at Slack's
+# next start its pin doesn't match, and every Slack call is refused until the owner pins it again. Changes nothing
+# else; never fails apt.
+f=/var/lib/trigpoint-python.sha256
+p=$(readlink -f /usr/bin/python3) || exit 0
+n=$(sha256sum "$p" 2>/dev/null | cut -d' ' -f1) || exit 0
+[ -n "$n" ] || exit 0
+if [ -f "$f" ] && [ "$(cat "$f")" != "$n" ]; then
+  logger -t trigpoint-broker "Python was updated ($p): the Slack connector is pinned to the old program, so at its next start every Slack call is refused until you pin it again: /opt/trigpoint-broker/bin/trigpoint-broker pin slack"
+fi
+printf '%s\n' "$n" > "$f"
+exit 0

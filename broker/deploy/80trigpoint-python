@@ -1,0 +1,5 @@
+// /etc/apt/apt.conf.d/80trigpoint-python (root, 0644), from the broker's deploy/: after apt changes packages, says in
+// the journal when the Python program the Slack connector is pinned to has changed (J8 item 6). It runs the broker's
+// deploy/trigpoint-python-note, which changes nothing and never fails apt. Check it with
+// `apt-config -c /etc/apt/apt.conf.d/80trigpoint-python dump | grep Post-Invoke` (J9 item 6).
+DPkg::Post-Invoke { "/opt/trigpoint-broker/deploy/trigpoint-python-note || true"; };

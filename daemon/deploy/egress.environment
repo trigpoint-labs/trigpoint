@@ -1,0 +1,12 @@
+# /etc/trigpoint/agent/egress.env (root, 0644; it holds no secret), from the daemon's deploy/egress.environment: the
+# agent's way to outside hosts, the allowlist's egress proxy on 788 (DAEMON_SPEC D24). Programs that read the proxy variables send every outside connection there;
+# the door, the daemon and the broker, on this machine's loopback, stay direct. Both letter cases, since some programs
+# read only one (curl reads http_proxy in lower case only). Node's own fetch reads them with NODE_USE_ENV_PROXY=1.
+# A program that ignores them connects directly, and the wall drops it: it fails, and nothing leaves.
+HTTPS_PROXY=http://127.0.0.1:788
+https_proxy=http://127.0.0.1:788
+HTTP_PROXY=http://127.0.0.1:788
+http_proxy=http://127.0.0.1:788
+NO_PROXY=127.0.0.1,localhost,::1
+no_proxy=127.0.0.1,localhost,::1
+NODE_USE_ENV_PROXY=1

@@ -1,0 +1,53 @@
+#!/bin/sh
+# /opt/trigpoint-daemon/deploy/agent-run (root's, in the daemon's checkout): agent.service's task, taken once.
+#   agent-run take      ExecStartPre=+ (root): moves the runner's /srv/agent/task.md to /srv/agent/task.run. With no
+#                       task.md (a restart, or a start no runner asked for) it refuses, and says why in the journal and
+#                       in the agent's log, so a task never runs twice (J9 item 2, J10 low FR-L1).
+#   agent-run run CMD   ExecStart (the agent's user): agent-watch runs CMD with task.run on its input. The unit names no
+#                       StandardInput=file:, which systemd opens for every Exec line, the first ExecStartPre included,
+#                       before take has made the file (J10 item 2).
+AGENT_USER=agent
+AGENT_GROUP=agent
+TASK=/srv/agent/task.md
+RUN=/srv/agent/task.run
+case "$1" in
+take)
+  # a plain file only (never a link or a folder), and one the agent's user can read: one it can't read would be used
+  # up without running (J11 low BX-L7). mv -T: task.run
+  # is replaced whole; task.md and task.run are in /srv/agent, root's 0755. Programs by their full path (J11 low L4)
+  if [ -f "$TASK" ] && [ ! -L "$TASK" ]; then
+    # read as the agent's user would (its own groups included: 0640 root:agent is readable), never by the mode's
+    # world bit alone (J12 low L4)
+    if ! /usr/bin/setpriv --reuid="$AGENT_USER" --regid="$AGENT_GROUP" --init-groups /usr/bin/test -r "$TASK" \
+        2>/dev/null; then
+      why="$TASK isn't readable by the agent's user (the runner writes it with install -m 0644): left where it is"
+    elif /bin/mv -T "$TASK" "$RUN"; then
+      exit 0
+    else
+      why="$TASK couldn't be moved to $RUN"
+    fi
+  elif [ -e "$TASK" ] || [ -L "$TASK" ]; then
+    why="$TASK isn't a plain file (a folder or a link is never taken)"
+  else
+    why="no new task at $TASK (a start runs the runner's task once; a restart runs none)"
+  fi
+  msg="agent.service refused to start: $why"
+  echo "$msg" >&2
+  if [ -x /usr/bin/systemd-cat ]; then
+    echo "$msg" | /usr/bin/systemd-cat -t agent.service -p err 2>/dev/null
+  fi
+  exit 1
+  ;;
+run)
+  shift
+  [ $# -gt 0 ] || { echo "agent-run run: no command" >&2; exit 2; }
+  # the harness under agent-watch, beside this file: its output to the log as it comes, and its exit (a run whose
+  # result is the door's refusal, or is_error, exits 3). The runner's agent-verdict fails a run whose unit didn't end
+  # with 0, and one whose door record isn't good: both must say good (J13 box BX-M1, J14 item 1, J15 item 1, J16)
+  exec /usr/bin/python3 -I "$(/usr/bin/dirname "$0")/agent-watch" "$RUN" "$@"
+  ;;
+*)
+  echo "usage: agent-run take | agent-run run COMMAND [ARG...]" >&2
+  exit 2
+  ;;
+esac

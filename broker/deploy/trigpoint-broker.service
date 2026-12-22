@@ -1,0 +1,93 @@
+# /etc/systemd/system/trigpoint-broker.service (root, 0644)
+[Unit]
+Description=Trigpoint tool broker
+# the wall first, and never without it: a restart of the wall's unit restarts this one (its cgroup back in the set)
+Requires=trigpoint-wall.service
+# the daemon and the proxy are wanted, not required: a daemon restart doesn't restart the broker (its held calls and
+# waiting asks go on; a check while the daemon is down is refused, fail closed), J8 low BX-L11
+Wants=trigpoint-daemon.service squid.service apparmor.service
+# after AppArmor has loaded the profile this unit runs under (AppArmorProfile= below), so a slow boot can't fail its
+# start (J15 item 3)
+After=trigpoint-wall.service trigpoint-daemon.service squid.service apparmor.service
+# restarted however often it fails: never left failed until someone runs reset-failed (J8 low BX-L12)
+StartLimitIntervalSec=0
+
+[Service]
+User=trigpoint-tools
+Group=trigpoint-tools
+# 783 (under 1024), and each server started as its own user and stopped (killed if it doesn't go): these only
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID CAP_KILL
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID CAP_KILL
+Environment=TRIGPOINT_DAEMON=/opt/trigpoint-daemon
+# the wall: the table must be loaded before it starts, and its own cgroup must be in the walled set once it has (as
+# root, the + prefix); either failing stops it (J8 item 1)
+ExecStartPre=+/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check table
+ExecStart=/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-broker serve --config /etc/trigpoint-broker/broker.json
+ExecStartPost=+/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check member trigpoint-broker.service
+NFTSet=cgroup:inet:trigpoint:walled
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+# its own IPC namespace and its own /dev/shm and /dev/mqueue: nothing shared with the agent past the wall (J8 item 16)
+PrivateIPC=yes
+TemporaryFileSystem=/dev/shm:mode=1777,nosuid,nodev,noexec
+InaccessiblePaths=-/dev/mqueue
+# no folder shared with another user past the wall: its own empty /run/lock (/var/lock is its link), /var/crash and
+# php's sessions out of reach (J11 item 6)
+TemporaryFileSystem=/run/lock:mode=1777,nosuid,nodev,noexec
+InaccessiblePaths=-/var/crash -/var/lib/php/sessions -/var/metrics -/run/screen
+# other users' folders out of sight (J12 item 1): the agent's, the daemon's, the door's, the standby's, another
+# stack's; the servers' own homes stay (each server runs here as its user, in its home)
+InaccessiblePaths=-/srv/agent -/srv/trigpoint-daemon -/var/lib/trigpoint-door -/etc/trigpoint-door -/srv/standby
+InaccessiblePaths=-/srv/trigpoint -/etc/trigpoint/agent -/etc/claude-code
+# other users' processes out of sight in /proc, and only processes there (J12 item 2): the broker and its servers
+# read nothing else of it (the broker reads /proc/self; GitHub's server is Go, the Slack connector Python)
+ProtectProc=invisible
+ProcSubset=pid
+# the socket tables (/proc/PID/net) out of reach: deploy/trigpoint-walled.apparmor, loaded by DEPLOY.md. No - prefix:
+# where AppArmor is on and the profile isn't loaded, the unit doesn't start; where AppArmor is off the line does
+# nothing, and the wall's start says so in the journal (J14 item 4)
+AppArmorProfile=trigpoint-walled
+# its own /dev, and no terminal pairs: PrivateDevices= binds the box's /dev/pts and ptmx into the unit's own /dev,
+# shared with the agent's (J14 BX-L1), so both are out of reach too (neither server needs a terminal); squid's logs
+# out of sight (J13 BX-L7); no folder of the cgroup tree (BX-L2); it is meant to bind only its own port, the
+# address in its config, and its forwarders', where systemd is built +BPF_FRAMEWORK (not yet run on such a box):
+# elsewhere SocketBindDeny/Allow do nothing, and the wall's start says so (J14 item 3)
+PrivateDevices=yes
+InaccessiblePaths=-/dev/pts -/dev/ptmx
+# no inotify (J15 item 5): a watch on a file both units can read sees each time another process opens it, a signal
+# with no packet and no write. Neither server watches files, nor does the broker; this closes the agent-to-server way
+# (the agent's unit has no inotify either since J17: DEPLOY.md, What the units can't hide from each other)
+SystemCallFilter=~inotify_init inotify_init1 inotify_add_watch fanotify_init fanotify_mark
+SystemCallErrorNumber=EPERM
+# only the machine's own system call ABI: through i386's (int 0x80) a filtered call's number isn't the filter's (J19)
+SystemCallArchitectures=native
+InaccessiblePaths=-/var/log/squid -/var/spool/squid -/sys/fs/cgroup
+SocketBindDeny=any
+SocketBindAllow=tcp:783
+SocketBindAllow=tcp:786
+SocketBindAllow=tcp:787
+ProtectHome=yes
+ProtectSystem=strict
+# the broker's state, and each server's own home (0700, its user's): ProtectSystem=strict leaves everything else
+# read-only (J7 item 11). Add one for each server you add
+ReadWritePaths=/srv/trigpoint-tools -/var/lib/trigpoint-tools-github -/var/lib/trigpoint-tools-slack
+# J6 item 7: what CAP_SETUID could still reach past the broker's own filter. The - prefix: a path that isn't on this
+# machine is skipped, never a failed start (J8 low BX-L15)
+InaccessiblePaths=-/run/dbus -/var/run/dbus -/run/systemd -/run/snapd.socket -/run/snapd-snap.socket
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+# past 2G the kernel kills the unit's largest process alone; the broker holds its scrubs to about 1 GB (DEPLOY: J8 BX-L12, J26 BX-L1)
+MemoryMax=2G
+OOMPolicy=continue
+TasksMax=512
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

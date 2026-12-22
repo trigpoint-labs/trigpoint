@@ -1,0 +1,110 @@
+# On a tag (v0.1.0, v0.1-rc20, ...): require a passing ci run on the same commit, check, build the release
+# archives, attest them with GitHub's artifact attestations, and put them on a draft release for a person to
+# publish. Every action is pinned to a full commit id; the tag it was resolved from is in the comment beside it.
+#
+# Anyone can check a file against its attestation:
+#     gh attestation verify trigpoint-disc-TAG.tar.gz --repo OWNER/REPO
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write        # the draft release
+      id-token: write        # the attestation's signing identity
+      attestations: write    # storing the attestation
+      actions: read          # reading the ci workflow's result for this commit
+    steps:
+      - name: CI passed on this exact commit (no release without it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # the newest finished run of ci.yml on this commit: none, or one that didn't end in success, stops here
+          run=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=completed&per_page=1" \
+                --jq '.workflow_runs[0] // empty | "\(.id) \(.conclusion)"')
+          if [ -z "$run" ]; then
+            echo "::error::no finished ci run on $SHA: push main, wait for ci to pass, then tag"; exit 1
+          fi
+          id=${run%% *}; conclusion=${run#* }
+          gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | "\(.conclusion)\t\(.name)"'
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::ci run $id on $SHA ended $conclusion: no release"; exit 1
+          fi
+          echo "ci run $id on $SHA: success"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+
+      - name: The release scan (keys, tokens, addresses, names)
+        env:
+          NAMES: ${{ secrets.RELEASE_SCAN_NAMES }}
+        run: |
+          list="$RUNNER_TEMP/names.txt"
+          if [ -z "${NAMES:-}" ]; then
+            echo "::error::the RELEASE_SCAN_NAMES secret is not set: a release is not built without the word list"
+            exit 1
+          fi
+          printf '%s\n' "$NAMES" > "$list"
+          python3 tools/scan_release.py . --names "$list" --quiet
+
+      - name: The words check, the drift lock's list, the door's pin, and the release tools' tests
+        run: |
+          python3 tools/check_words.py . --quiet
+          python3 tools/drift_lock.py --check-list
+          python3 daemon/tools/repin_door.py --check
+          python3 -m unittest discover -s tools/tests
+
+      - name: Build the archives
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # the whole repository, and each part on its own; each unpacks into one folder
+          git archive --format=tar.gz --prefix="trigpoint-$TAG/" -o "dist/trigpoint-$TAG.tar.gz" "$GITHUB_SHA"
+          for part in disc daemon door broker; do
+            git archive --format=tar.gz --prefix="trigpoint-$part/" -o "dist/trigpoint-$part-$TAG.tar.gz" \
+              "$GITHUB_SHA:$part"
+            # each part's archive carries its own licences: Apache-2.0 for code, CC BY 4.0 for documents
+            for f in LICENSE LICENSE-docs NOTICE; do
+              if ! tar -tzf "dist/trigpoint-$part-$TAG.tar.gz" | grep -qx "trigpoint-$part/$f"; then
+                echo "::error::trigpoint-$part-$TAG.tar.gz has no $f"; exit 1
+              fi
+            done
+          done
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Attest the archives (build provenance, signed by GitHub)
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be  # v2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+
+      - name: Keep them with the run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: dist/
+
+      - name: A draft release, for a person to publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "Archives of $TAG, each attested by this repository's release workflow."
+            echo
+            echo "Check one: \`gh attestation verify trigpoint-disc-$TAG.tar.gz --repo $REPO\`"
+            echo "and its digest against SHA256SUMS. daemon/, its box install with door/, and broker/ are a preview: run them on a test box first."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" dist/* --draft --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"

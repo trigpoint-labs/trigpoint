@@ -1,0 +1,11 @@
+# /etc/systemd/system/trigpoint-wall-check.timer (root, 0644): the wall looked at every minute between starts.
+[Unit]
+Description=Trigpoint's wall: look again every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

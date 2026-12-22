@@ -1,0 +1,231 @@
+# The suites of the three parts, the golden path, the drift lock, the release scan and the words check.
+# Tests that need a box (root, test OS users, harness environments, Claude Code) skip and say why: GitHub's runners
+# are not root, and those things are not here.
+# Every action is pinned to a full commit id; the tag it was resolved from is in the comment beside it.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disc:
+    name: disc suite (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    # the docs promise Python 3.11 or later; 3.10 runs here to show when it passes, and never fails the build
+    continue-on-error: ${{ matrix.python == '3.10' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests (skips what needs Go, root or the user nobody, saying so with -v)
+        working-directory: disc
+        run: python -m unittest discover -s tests -t .
+      - name: The README's walk-through, word for word (no leak probe, which opens connections)
+        working-directory: disc
+        run: bash tools/walkthrough_check.sh --no-network
+      - name: README's copy of SPEC.md section 16 is word for word
+        working-directory: disc
+        run: python tools/gen_limits.py --check
+
+  go-interop:
+    name: disc Go interop (C2SP code reads what the disc writes)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff  # v5
+        with:
+          go-version-file: disc/interop/c2sp-go/go.mod
+          cache-dependency-path: disc/interop/c2sp-go/go.sum
+      - name: Build the fixture, then check it with Go
+        working-directory: disc
+        run: |
+          python tools/make_fixture.py "$RUNNER_TEMP/fixtures"
+          python tools/interop_go.py "$RUNNER_TEMP/fixtures"
+
+  daemon:
+    name: daemon suite (preview)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+      - name: Unit, HTTP, phone and door-link tests (the door's source is door/ in this repository)
+        working-directory: daemon
+        env:
+          TRIGPOINT_DISC: ${{ github.workspace }}/disc
+          TPD_DOOR_SRC: ${{ github.workspace }}/door
+          TPD_TEST_PORT_BASE: "19100"
+        run: python -W ignore -m unittest discover -s tests
+      - name: The relay Worker
+        working-directory: daemon/relay
+        run: node test_worker.mjs
+
+  daemon-e2e:
+    name: daemon pages in a browser (preview; Playwright)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+      - name: Playwright and its Chromium
+        run: |
+          npm install -g playwright@1
+          npx playwright install --with-deps chromium
+      - name: Both pages, with virtual passkeys
+        working-directory: daemon
+        env:
+          TRIGPOINT_DISC: ${{ github.workspace }}/disc
+          TPD_E2E_PORT: "19190"
+        run: NODE_PATH="$(npm root -g)" node tests/e2e.js
+
+  door:
+    name: door suite (preview)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      # door/tests/README.md: each test is a script, against a running door and a scripted model on loopback (no
+      # key, no spend), that exits 1 if any check failed. These need the standard library only (the memory tests
+      # read /proc: Linux only). Not run here: test_responses and test_hardening (they need the openai client) and
+      # test_bedrock (boto3 and openai).
+      - name: The door's tests (standard library only)
+        working-directory: door
+        run: |
+          set -e
+          for t in test_core test_v05 test_upstream_reach test_day_ledger_units test_day_ledger test_split_mode \
+                   test_sensor_harness_notes test_sensor_latest_exchange test_request_limits test_memory_inflight \
+                   test_memory_error_replies test_memory_trickle test_memory_big_replies test_usage_and_hashing \
+                   test_calls_and_costs test_outside_review test_start_and_reports fuzz p10; do
+            echo "::group::$t"
+            python -W ignore "tests/$t.py"
+            echo "::endgroup::"
+          done
+
+  broker:
+    name: broker suite (preview)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        with:
+          node-version: "20"
+      # standard library only; Node for the daemon's test kit (a passkey). What needs root, test OS users, a built
+      # GitHub MCP server, harness environments or Claude Code skips and says so.
+      - name: Unit tests and the live bench
+        working-directory: broker/tests
+        env:
+          TRIGPOINT_DISC: ${{ github.workspace }}/disc
+          TRIGPOINT_DAEMON: ${{ github.workspace }}/daemon
+          TPB_PORTS: "19200-19289"
+          TPB_SCRATCH: ${{ runner.temp }}/tpb
+        run: python -W ignore -m unittest discover -p 'test_*.py'
+
+  golden:
+    name: golden path (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+      # no setup-python: the docs say to use the machine's own python3 (3.11 or later), as a new machine has it
+      - name: README.md and AGENTS.md, word for word, from a fresh clone of this checkout (the daemon step on Linux only)
+        run: python3 -m unittest discover -s golden -v
+
+  tools:
+    name: release tools' tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: scan_release, check_words and drift_lock tests (with a throwaway git repository for the drift lock's git route)
+        env:
+          TP_DRIFT_GIT_TEST: "1"
+        run: python3 -m unittest discover -s tools/tests -v
+      - name: The drift lock's list is the checker's whole import closure
+        run: python3 tools/drift_lock.py --check-list
+      - name: The door's pin is door/ as committed (daemon/deploy/trigpoint-door.pin.json's tree is HEAD:door)
+        run: python3 daemon/tools/repin_door.py --check
+
+  drift-lock:
+    name: drift lock (checker code changes with disc/SPEC.md)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          fetch-depth: 0
+      - name: Compare this push or pull request with its base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -eu
+          if [ "$EVENT" = pull_request ]; then
+            base="$(git merge-base "$PR_BASE" "$PR_HEAD")"; head="$PR_HEAD"
+          elif [ -n "${PUSH_BEFORE:-}" ] && ! printf '%s' "$PUSH_BEFORE" | grep -q '^0*$' \
+               && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            base="$PUSH_BEFORE"; head="$GITHUB_SHA"
+          elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
+            base="HEAD~1"; head="HEAD"
+          else
+            echo "drift lock: the first commit has nothing to compare with"; exit 0
+          fi
+          python3 tools/drift_lock.py --base "$base" --head "$head"
+
+  scan:
+    name: release scan (keys, tokens, addresses, names)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      # the word list is a repository secret, written outside the checkout and never printed
+      - name: Scan the checkout
+        env:
+          NAMES: ${{ secrets.RELEASE_SCAN_NAMES }}
+        run: |
+          list="$RUNNER_TEMP/names.txt"
+          if [ -z "${NAMES:-}" ]; then
+            echo "::warning::the RELEASE_SCAN_NAMES secret is not set (or not given to this event): no word list"
+            : > "$list"
+          else
+            printf '%s\n' "$NAMES" > "$list"
+          fi
+          python3 tools/scan_release.py . --names "$list" --quiet
+
+  words:
+    name: words check (the words this project never ships, over the whole tree)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Check the checkout
+        run: python3 tools/check_words.py . --quiet

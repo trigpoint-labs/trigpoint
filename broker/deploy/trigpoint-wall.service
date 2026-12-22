@@ -1,0 +1,27 @@
+# /etc/systemd/system/trigpoint-wall.service (root, 0644): loads the wall at boot, before the network and before
+# every walled unit (J8 item 1). Every Trigpoint unit Requires= and After= it, so none starts without the table, and
+# a restart of this unit loads the table again and restarts every one of them (their cgroups go back in the walled
+# set). Never enable Ubuntu's stock nftables.service for this: its /etc/nftables.conf begins with `flush ruleset`,
+# which wipes every other table on the machine (ufw's, docker's) as well.
+[Unit]
+Description=Trigpoint's wall (nftables table inet trigpoint)
+DefaultDependencies=no
+Wants=network-pre.target apparmor.service
+Before=network-pre.target shutdown.target
+# after any other ruleset loader DEPLOY names, so a `flush ruleset` of theirs at boot runs before the table is loaded,
+# never after it (J11 item 2: on the first rig nftables.service ran at 4.76 s and this at 6.2 s with no ordering);
+# and after AppArmor has loaded its profiles, so its start check finds the walled units' profile loaded (J15 item 3:
+# on the rig it ran at 5.76 s, apparmor.service ended at 6.08 s). Wants= a unit a machine hasn't is no error
+After=local-fs.target nftables.service ufw.service netfilter-persistent.service apparmor.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# systemd 255 or later, which reads NFTSet= (J8 item 13): on an older one nothing walled starts
+ExecStartPre=/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check systemd
+ExecStart=/usr/sbin/nft -f /etc/trigpoint/wall.nft
+ExecStartPost=/usr/bin/python3 -I /opt/trigpoint-broker/bin/trigpoint-wall-check loaded
+
+[Install]
+WantedBy=multi-user.target

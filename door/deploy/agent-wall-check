@@ -1,0 +1,103 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: Apache-2.0
+"""agent-wall-check [USER [EGRESS_USER]]: the door's wall is in force, rule by rule, not only there (outside review M5,
+12 Dec; the allowlist's rows, D24).
+
+Run as root by the wall's, the daemon's, the door's and the egress proxy's units before they start (ExecStartPre=+),
+from the door's own source (/opt/trigpoint-door/src/deploy/agent-wall-check). It reads `nft list table inet
+trigpoint_door_wall` and checks its one chain is what agent-wall.nft loads: the output hook, policy accept, and exactly
+these rules in this order: for the agent's user (USER, "agent" by default, by name or uid), an accept to 127.0.0.1's
+ports 782 and 784 on the loopback, a marked accept to 788 (the egress proxy), then a counted drop of everything else;
+for the egress proxy's user (EGRESS_USER, "trigpoint-egress" by default), its answers on the loopback to connections
+made to it (by the connection's state, never a port), the resolver's stub
+(127.0.0.53, port 53), the daemon's agent port (782), a counted drop of the rest of the loopback, counted drops of the
+private and reserved ranges (IPv4 and IPv6, as written), TCP accepted, and a counted drop of the rest. A table that is
+missing, emptied (`nft flush table`), or holding any other rule fails: exit 1, with a line saying what is wrong, so the
+unit doesn't start. Counters' numbers are left out."""
+import pwd
+import re
+import subprocess
+import sys
+
+
+V4 = ("0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, "
+      "192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3")
+# fe80:: to the end is link-local (fe80::/10), site-local (fec0::/10) and multicast (ff00::/8) as one range, as nft
+# lists them (round 7 review, N2)
+V6 = ("::/96, ::ffff:0.0.0.0/96, ::ffff:0:0:0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/63, 2001::/23, 2001:db8::/32, "
+      "2002::/16, 3fff::/20, 5f00::/16, fc00::/7, fe80::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")
+
+
+def want_rules(user, uid, euser, euid):
+    who = r"meta skuid (?:%s|%s)" % (re.escape(user), uid)
+    ew = r"meta skuid (?:%s|%s)" % (re.escape(euser), euid)
+    return [r"%s oifname \"lo\" ip daddr 127\.0\.0\.1 tcp dport \{ 782, 784 \} accept" % who,
+            r"%s oifname \"lo\" ip daddr 127\.0\.0\.1 tcp dport 788 meta mark set 0x0*788 accept" % who,
+            r"%s counter drop" % who,
+            r"%s oifname \"lo\" ct direction reply accept" % ew,
+            r"%s oifname \"lo\" ip daddr 127\.0\.0\.53 meta l4proto \{ tcp, udp \} th dport 53 accept" % ew,
+            r"%s oifname \"lo\" ip daddr 127\.0\.0\.1 tcp dport 782 accept" % ew,
+            r"%s oifname \"lo\" counter drop" % ew,
+            r"%s ip daddr \{ %s \} counter drop" % (ew, re.escape(V4)),
+            r"%s ip6 daddr \{ %s \} counter drop" % (ew, re.escape(V6)),
+            r"%s meta l4proto tcp accept" % ew,
+            r"%s counter drop" % ew]
+
+
+def problem(text, user, uid, euser="trigpoint-egress", euid=-1):
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines()]
+    lines = [re.sub(r"counter packets \d+ bytes \d+", "counter", ln) for ln in lines if ln]
+    if not lines or not lines[0].startswith("table inet trigpoint_door_wall"):
+        return "the table inet trigpoint_door_wall isn't loaded"
+    chains = [ln for ln in lines if ln.startswith("chain ")]
+    if chains != ["chain out {"]:
+        return "the table's chains aren't the wall's (%s)" % (", ".join(chains) or "none")
+    i = lines.index("chain out {")
+    body = []
+    for ln in lines[i + 1:]:
+        if ln == "}":
+            break
+        body.append(ln)
+    if not body or not re.fullmatch(r"type filter hook output priority (filter|0); policy accept;", body[0]):
+        return "the chain isn't an output filter with policy accept"
+    want = want_rules(user, uid, euser, euid)
+    rules = body[1:]
+    if len(rules) != len(want) or not all(re.fullmatch(w, r) for w, r in zip(want, rules)):
+        return ("the chain's rules aren't the wall's: %d rule(s), want %d: the agent's accepts to 782 and 784 and to "
+                "788 marked, its drop, then the egress proxy's rows" % (len(rules), len(want)))
+    return None
+
+
+def main(argv):
+    user = argv[0] if argv else "agent"
+    euser = argv[1] if len(argv) > 1 else "trigpoint-egress"
+    try:
+        uid = pwd.getpwnam(user).pw_uid
+    except KeyError:
+        print("agent-wall-check: no user %s: the wall can't be checked" % user, file=sys.stderr)
+        return 1
+    try:
+        euid = pwd.getpwnam(euser).pw_uid
+    except KeyError:
+        print("agent-wall-check: no user %s (the egress proxy's): the wall can't be checked" % euser,
+              file=sys.stderr)
+        return 1
+    try:
+        out = subprocess.run(["/usr/sbin/nft", "list", "table", "inet", "trigpoint_door_wall"], capture_output=True,
+                             text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("agent-wall-check: nft couldn't be run (%s)" % e, file=sys.stderr)
+        return 1
+    why = problem(out.stdout if out.returncode == 0 else "", user, uid, euser, euid)
+    if why:
+        print("agent-wall-check: %s; nothing starts until it is (systemctl restart trigpoint-door-wall, then "
+              "systemctl start trigpoint-daemon trigpoint-door trigpoint-egress)" % why,
+              file=sys.stderr)
+        return 1
+    print("agent-wall-check: the wall is in place for %s (uid %d) and the egress proxy's %s (uid %d)" % (
+        user, uid, euser, euid))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

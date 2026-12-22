@@ -1,0 +1,620 @@
+#!/usr/bin/python3 -I
+# /opt/trigpoint-daemon/deploy/agent-verdict (root's, in the daemon's checkout): how a run of the agent went, read by
+# the owner's runner, as root, after the run. A run is good only if every judge says good (J16): the door's own record
+# of the agent's model calls, and the agent's unit's own end. The agent's user can reach whatever runs in its unit (three
+# rounds found ways for it to forge agent-watch's exit), so the unit's end alone never makes a run good; but it can
+# fail one (a harness that crashed, or that ended on the API's 401 or 529, is a failed run). The door's record can't
+# tell the harness's calls from a process the agent left in its unit, so it judges only what the door can prove; that
+# the harness ended on an API error is the unit's end alone (J18 item 2).
+#
+#   agent-verdict --agent AGENT --since T0 --until T1 --unit agent.service [--lanes main]
+#                 [--door-dir /var/lib/trigpoint-door] [--door-src /opt/trigpoint-door/src]
+#   agent-verdict --note-end agent.service      (the unit's own ExecStopPost=+, as root: how it ended, kept for the
+#                                                verdict, since systemd unloads a unit that ended well, its result too)
+#
+# T0 and T1 are wall-clock times (date +%s.%N) taken by the runner just before the unit's start and just after its end,
+# and the door's rows carry wall-clock times too (J16 low L2): a clock step during a run (NTP, or by hand) shifts the
+# window. The door's rows have no other order this side of a run that could replace it (its seq is the log's, not the
+# run's); keep the box's clock disciplined and don't set it by hand while the agent runs.
+#
+# The door (trigpoint-door, as pinned) keeps an event log in its own folder (door:door, 0700; the agent's
+# user can neither read nor write it), each row with its time (ts), its agent and its type, chained under the door's
+# own key. For each model call it sends it writes request, forwarded and response (with the API's status) rows; for a
+# call sent and never settled, forward_unsent or forward_unsettled, and reply_cut for a reply cut short; for each call
+# it refuses, one refusal row (daemon_limit, model_refused, pin_refused, envelope, refused for the sensor's pause,
+# call_refused, auth_refused, endpoint_refused, request_invalid, upstream_missing), under its refusal quota (below).
+# Only rows of the log whose chain checks out are read: checked with the door's own code at its pinned tree
+# (trigpoint_door/store.py's mac and canon, from /opt/trigpoint-door/src) and its chain key (keys/chain.key), as root, never a
+# running door's say-so. A log whose chain breaks, or whose head doesn't match, is "can't tell".
+#
+# The door's log has no rotation (trigpoint-door, as pinned) and only grows (the rig's reached 1.1 GB), so it is read in constant memory,
+# a line at a time, and only what is new is checked (J16 rig R1). What was checked is kept, root's alone, in
+# /var/lib/trigpoint-verdict (--state-dir): the byte offset it reaches (a line's end: a last line the door is still
+# writing is never read), the last row's seq, h and ts, and the SHA-256 of the bytes before that offset. Each verdict
+# hashes those bytes again (about a second a GB): the same, and only the rows after them are checked, chained from the
+# kept h; not the same (the log rotated, moved aside, rewritten or tampered with), and the whole log is checked again,
+# streaming, before anything in it is believed. The door's head.json is read first (the door writes a row, then its
+# head): its mac must hold, the log is checked up to the row it names, rows written after it are left for the next
+# verdict (J16 low L1), and a log that ends before it (a cut tail) is "can't tell". A state that can't be kept leaves
+# the verdict as it is, and the next one verifies more.
+#
+# Which rows count. Refusals: every row of AGENT's refusal kinds, whatever its lane, and of "-" (the door's refusals
+# it can't put to an agent yet), in [T0 - the quota's look-back, T1] (below); seat rows likewise. Calls and the
+# watch's other rows: AGENT's, any lane, in [T0, T1]; answered calls (4) on --lanes (main). Claude Code's
+# every call, its subagents' and its small model's included, goes to the one URL agent.service names (/a/AGENT/main).
+# The daemon's own reserved jobs (reflection, the walk), when they go through the door, must go under an agent name of
+# their own (the door's quota is per agent name, so a lane of their own isn't enough): their rows then never count
+# here, and the agent's never for them.
+#
+# One line on stdout, and the exit. 0 is the only good one. The door's part (2, 3, 7, 4) judges only what the door can
+# prove (J18 item 2); whether the harness ended on an API error, or on a call it gave up on, is the unit's end (6):
+#   0  good: the door refused none of the run's calls, its watch flagged nothing, it answered at least one, and the
+#      unit's main process ran within the run and ended well (Result=success, exit 0)
+#   2  can't tell: the log can't be read, or its chain doesn't verify, or the door's quota can't be read from its
+#      source, or the arguments are wrong, or something unexpected (never a traceback)
+#   3  refused: any refusal row of the agent's or of "-" in the run or the look-back before it. Any, not the last: a
+#      process the agent started could make one small call the door answers after the harness's own was refused; so
+#      the agent can make a run fail, never hide a refusal (conservative: a subagent's refused call fails the run)
+#   7  the door's watch flagged the run: a seat row that isn't the first (seat_moved, second_seat, in the run or the
+#      look-back), the sensor's pause or would_pause, a model that isn't the sealed brain, or a reply the door couldn't
+#      check (sensor_error), in the run
+#   4  no model call: the door answered none of the agent's calls in the run (a 2xx read whole). A process the agent
+#      left can make one call the door answers, so this rests on the unit's end too
+#   6  the door's record is good but the unit's own end isn't (--unit): still running, not Result=success with its main
+#      process exited 0 (agent-watch's own judgement: is_error, a signal, a crash), or its main process didn't run
+#      within [T0, T1] (a start that never happened leaves the last run's note in place), or no note of its end in a
+#      folder root's alone. It carries the harness's own API failures: Claude Code ends is_error on an error it
+#      didn't get past, agent-watch exits 3, the unit fails. When the door's part fails too, its exit is the one
+#      given, and the line says both
+#
+# The door's refusal quota (core.py capped_row, J16 item 1): it writes at most REFUSAL_ROWS refusal rows per agent in
+# each REFUSAL_WINDOW seconds (the window's first always), and counts the rest, written as one refusals_suppressed row
+# only when the agent's next refusal comes after the window; note_peer_refusal writes one call_refused row per its own
+# interval and counts the rest into the next. So a refusal of the harness's call can leave no row of its own, but only
+# within one window after another row of the agent's refusal kinds was written. Both lengths are read from the door's
+# pinned source (never assumed: can't tell when they can't be found), and every such row in [T0 - the longer of them -
+# 1 s, T1] fails the run, whatever its lane or kind: a refusal flood in or just before a run fails it. The 1 s covers
+# the door's rounding to the millisecond and the runner's clock read.
+
+import argparse
+import hashlib
+import hmac
+import json
+import os
+import sys
+import time
+
+# The door's rows (trigpoint-door, as pinned) that fail a run: only what the door can prove (J18 item 2). The harness and any process
+# the agent leaves in its unit look the same to the door, so its record can't tell the harness's calls, or its last
+# one, from another's: whether the harness ended on an API error is the unit's end (agent-watch, is_error), never the
+# door's part. The door's part:
+#   refusals (3): every kind it writes through refusal_row (its refusal quota), note_peer_refusal's call_refused,
+#     every envelope row, the quota's suppression rows; of the agent's and of "-", in the look-back and the run;
+#   the door's watch (7): a seat row that isn't the first (seat_moved, second_seat: capped, so with the look-back, and
+#     the seat quota's suppression rows), the sensor's pause or would_pause in the run, a model that isn't the sealed
+#     brain (brain_mismatch, brain_unreadable), and a reply the door couldn't check (sensor_error), in the run;
+#   no call answered (4): no 2xx response read whole (a finish, parse_ok) in the run, on --lanes, that settles a call
+#     forwarded in the look-back or the run (a late answer to an earlier run's call isn't this run's: J24 BX-L1).
+# Not judged by the door's part: upstream failures (a status outside 2xx, a stream that ended in an error event,
+# forward_unsent, reply_cut, upstream_*), and calls the door couldn't settle or hand back (a forwarded call still open
+# at the run's end, forward_unsettled, relay_broken). Real Claude Code leaves those in runs it recovered from: a
+# connection blip (forward_unsettled, upstream_unreachable), a call it timed out and made again (still open at T1,
+# relay_broken client after it). Whether the harness ended on any of them is the unit's end.
+REFUSALS = ("daemon_limit", "model_refused", "pin_refused", "envelope", "refused", "call_refused", "auth_refused",
+            "endpoint_refused", "request_invalid", "upstream_missing", "connection_refused", "connection_error",
+            "refusals_suppressed")
+# The door writes a refusal it can't put to an agent yet (a connection past its cap, a request line too long, a name in
+# the URL that isn't an agent) under "-", in a quota of its own; a process the agent left running can make the
+# harness's own call one of those (hold the door's connections). So "-"'s refusal rows count too, in the same span:
+# conservative (another caller on the box can fail a run), never a refusal hidden
+NO_AGENT = "-"
+MARGIN_S = 1.0                      # added to the door's quota window: its rounding and the runner's clock read
+SEATS = ("seat_moved", "second_seat")           # capped (the seat quota): read with the look-back
+WATCH = ("pause", "would_pause", "brain_mismatch", "brain_unreadable", "sensor_error")   # in the run
+ANSWERED = ("response",)
+SENT = ("forwarded",)
+
+
+class Tally:
+    """The verdict's door part, kept as the rows go by: counts and the first row of each kind of failure, and the
+    run's calls still open, never the rows themselves (J16, J18 item 2). lookback is the door's quota window and
+    margin (door_quota)."""
+
+    def __init__(self, agent, since, until, lanes, lookback):
+        self.agent, self.lanes, self.lookback = agent, tuple(lanes), lookback
+        self.since, self.until = since - 0.001, until + 0.001     # the door keeps its rows' times to the millisecond
+        self.clear()
+
+    def clear(self):
+        self.refused, self.watched = [0, None], [0, None]
+        self.answered, self.sent, self.seats = 0, 0, 0
+        self.fids = set()        # the forwarded calls in the look-back and the run, by the door's id: only a response
+                                 # that settles one of them is the run's answer (J24 box BX-L1)
+
+    def reaches(self, kept_ts):
+        """True when the look-back starts before the last row checked last time (a verdict asked again for an older
+        run, or rows written just before this one): its rows in the checked part are read too."""
+        return not isinstance(kept_ts, (int, float)) or self.since - self.lookback <= kept_ts
+
+    def __call__(self, r):
+        if not isinstance(r, dict) or r.get("agent") not in (self.agent, NO_AGENT):
+            return
+        ts, t = r.get("ts"), r.get("type")
+        if not isinstance(ts, (int, float)) or not self.since - self.lookback <= ts <= self.until:
+            return
+        if r.get("agent") == NO_AGENT and self.agent != NO_AGENT:
+            if t in REFUSALS:
+                self.note(self.refused, r)
+            return
+        if t == "rows_suppressed":                       # another quota's suppressed rows: by what they were
+            kinds = r.get("kinds") if isinstance(r.get("kinds"), dict) else {}
+            if any(k in REFUSALS for k in kinds):
+                self.note(self.refused, r)
+            elif any(k in SEATS for k in kinds):
+                self.seats += 1
+                self.note(self.watched, r)
+            return
+        if t in REFUSALS:
+            return self.note(self.refused, r)
+        if t in SEATS:
+            self.seats += 1
+            return self.note(self.watched, r)
+        if t in SENT and isinstance(r.get("fid"), str):
+            self.fids.add(r["fid"])                      # a call of the look-back's: its late answer isn't an earlier
+                                                         # run's (one older than that is)
+        if ts < self.since:
+            return                                       # before the run
+        if t in WATCH:
+            return self.note(self.watched, r)
+        if t in SENT:
+            if "lane" not in r or r.get("lane") in self.lanes:
+                self.sent += 1
+            return
+        if t in ANSWERED:
+            good = isinstance(r.get("status"), int) and 200 <= r["status"] < 300 and r.get("parse_ok") is not False \
+                and r.get("finish") is not None
+            # a late answer to an earlier run's call (relay_broken, then the door's response row in this run) settles a
+            # call forwarded before the look-back: not this run's answer (J24 box BX-L1)
+            good = good and isinstance(r.get("settles"), str) and r["settles"] in self.fids
+            if good and ("lane" not in r or r.get("lane") in self.lanes):
+                self.answered += 1
+
+    @staticmethod
+    def note(acc, r):
+        acc[0] += 1
+        if acc[1] is None:
+            acc[1] = r
+
+    def result(self):
+        """(exit, line): 3, then 7, then 4; 0 when none."""
+        if self.refused[0]:
+            r = self.refused[1]
+            why = r.get("why") or r.get("line") or r.get("what") or r.get("asked") or r.get("kinds") or (
+                "the sensor's pause %s" % r.get("pause_id") if r.get("pause_id") else "")
+            return 3, "refused: %d refusal row(s) of the agent's at the door in the run or the %g s before it (the " \
+                      "first: %s%s); %d answered" % (self.refused[0], self.lookback, r["type"],
+                                                     ": " + str(why)[:160] if why else "", self.answered)
+        if self.watched[0]:
+            r = self.watched[1]
+            why = r.get("reason") or r.get("why") or r.get("observed") or r.get("kinds") or ""
+            line = "the door's watch flagged the run: %d row(s) (the first: %s%s)" % (
+                self.watched[0], r["type"], ": " + str(why)[:160] if why else "")
+            if self.seats:
+                # a new seat is either of two things the door can't tell apart (J19 item 3)
+                line += "; a seat row says either another caller used the agent's pass at the door, or the harness " \
+                        "changed (an update of Claude Code changes its User-Agent): after an update, run the door's " \
+                        "seat-reset (DEPLOY, Updating Claude Code)"
+            return 7, line
+        if not self.answered:
+            return 4, "no model call: the door answered none of %s's model calls in the run (%d sent)" % (self.agent,
+                                                                                                       self.sent)
+        return 0, "answered: the door answered %d of the run's model calls, refused none, and its watch flagged " \
+                  "nothing" % self.answered
+
+
+def verdict(rows, agent, since, until, lanes, lookback):
+    """(exit, line) from the door's rows (dicts)."""
+    t = Tally(agent, since, until, lanes, lookback)
+    for r in rows:
+        t(r)
+    return t.result()
+
+
+UNIT_PROPS = ("Result", "ExecMainCode", "ExecMainStatus", "ExecMainStartTimestampMonotonic",
+              "ExecMainExitTimestampMonotonic", "InvocationID")
+
+
+def show(unit, props, systemctl):
+    import subprocess
+    try:
+        out = subprocess.run([systemctl, "show", unit] + [x for p in props for x in ("-p", p)], capture_output=True,
+                             text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return dict(x.split("=", 1) for x in out.splitlines() if "=" in x)
+
+
+def end_path(state_dir, unit):
+    return os.path.join(state_dir, "end-%s.json" % hashlib.sha256(unit.encode()).hexdigest()[:16])
+
+
+def note_end(unit, state_dir, systemctl):
+    """--note-end UNIT, run by the unit's own ExecStopPost=+ (root, outside the unit's walls) as it stops: its main
+    process's end as systemd has it then (the unit is still loaded), kept, root's alone, for the runner's verdict.
+    systemd unloads a unit that ended well and nothing refers to (CollectMode=inactive), and its result with it, so
+    the verdict can't read it afterwards (J16 item 2). 0, or 1 when it couldn't be kept (the verdict then fails)."""
+    st = show(unit, UNIT_PROPS, systemctl)
+    if not st or not state_dir_ok(state_dir):
+        return 1
+    wall, mono = time.time(), time.monotonic()
+    rec = {"unit": unit, "noted": wall}
+    for k in UNIT_PROPS:
+        rec[k] = st.get(k, "")
+    for k, out in (("ExecMainStartTimestampMonotonic", "start"), ("ExecMainExitTimestampMonotonic", "end")):
+        try:
+            v = int(st.get(k, ""))
+            rec[out] = wall - (mono - v / 1e6) if v > 0 else None
+        except ValueError:
+            rec[out] = None
+    return 0 if save_state(end_path(state_dir, unit), rec) else 1
+
+
+def unit_end(unit, since, until, state_dir, systemctl="/usr/bin/systemctl"):
+    """None when the unit isn't running and its main process ran within the run and ended well (Result=success, it
+    exited 0), as its ExecStopPost noted it; else why not. Its start and exit must fall in [since - 1 s, until + 1 s]:
+    a start the unit never got (a dependency failed, the runner didn't start it) leaves the last run's note in place,
+    which must never read as this run's."""
+    live = show(unit, ("ActiveState",), systemctl)
+    if live is None:
+        return "its state can't be read"
+    if live.get("ActiveState") not in ("inactive", "failed"):
+        return "%s is still %s" % (unit, live.get("ActiveState") or "in an unknown state")
+    if not state_dir_ok(state_dir):
+        return "the folder its end is noted in (%s) isn't root's alone" % state_dir
+    try:
+        with open(end_path(state_dir, unit)) as f:
+            rec = json.load(f)
+    except (OSError, ValueError):
+        return "its end wasn't noted (its ExecStopPost=+ agent-verdict --note-end didn't run)"
+    if not isinstance(rec, dict) or rec.get("unit") != unit:
+        return "its noted end isn't its own"
+    start, end = rec.get("start"), rec.get("end")
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (start, end)) or \
+            not since - MARGIN_S <= start <= end <= until + MARGIN_S:
+        return "its main process didn't run within this run (the end noted last: %s-%s; the run %.3f-%.3f)" % (
+            start, end, since, until)
+    if rec.get("Result") != "success" or rec.get("ExecMainCode") != "1" or rec.get("ExecMainStatus") != "0":
+        return "%s ended Result=%s, main process code %s status %s" % (unit, rec.get("Result"),
+                                                                     rec.get("ExecMainCode"), rec.get("ExecMainStatus"))
+    return None
+
+
+CHUNK = 1 << 20                     # bytes read at a time: the log is never held whole (J16 rig R1)
+STATE_DIR = "/var/lib/trigpoint-verdict"
+
+
+class CantTell(Exception):
+    pass
+
+
+def door_code(door_src):
+    """The door's own mac, canon and GENESIS, from its pinned source."""
+    if door_src not in sys.path:
+        sys.path.insert(0, door_src)
+    try:
+        from trigpoint_door import store
+    except ImportError:
+        raise CantTell("the door's source isn't at %s" % door_src)
+    return store.mac, store.canon, store.GENESIS
+
+
+def door_quota(door_src):
+    """The door's quota window and note_peer_refusal's interval, in seconds, read from its pinned core.py (not imported:
+    core.py pulls in the sensor package): REFUSAL_WINDOW's value, and the number note_peer_refusal compares
+    `now - st["last"]` with. CantTell when either can't be found (fail closed)."""
+    import ast
+    try:
+        with open(os.path.join(door_src, "trigpoint_door", "core.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+    except (OSError, SyntaxError, ValueError) as e:
+        raise CantTell("the door's core.py can't be read for its refusal quota: %s" % e)
+    window = peer = None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            t, v = node.targets[0], node.value
+            names = [t] if isinstance(t, ast.Name) else list(t.elts) if isinstance(t, ast.Tuple) else []
+            vals = [v] if isinstance(t, ast.Name) else list(v.elts) if isinstance(v, ast.Tuple) else []
+            for n, x in zip(names, vals):
+                if isinstance(n, ast.Name) and n.id == "REFUSAL_WINDOW" and isinstance(x, ast.Constant):
+                    window = x.value
+        if isinstance(node, ast.FunctionDef) and node.name == "note_peer_refusal":
+            for c in ast.walk(node):
+                if (isinstance(c, ast.Compare) and isinstance(c.left, ast.BinOp) and isinstance(c.left.op, ast.Sub)
+                        and "last" in ast.dump(c.left.right) and len(c.comparators) == 1
+                        and isinstance(c.comparators[0], ast.Constant)):
+                    peer = c.comparators[0].value
+    for name, v in (("REFUSAL_WINDOW", window), ("note_peer_refusal's interval", peer)):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v < 86400:
+            raise CantTell("the door's %s isn't in its core.py as a number: the refusal quota can't be allowed for"
+                           % name)
+    return float(window), float(peer)
+
+
+def lines(f, start, end, hasher=None):
+    """(line, its end offset) for each whole line of f in [start, end): a last line with no newline yet (the door
+    writing it now) is never read (J16)."""
+    f.seek(start)
+    pos, buf = start, b""
+    while pos < end:
+        chunk = f.read(min(CHUNK, end - pos))
+        if not chunk:
+            break
+        pos += len(chunk)
+        buf += chunk
+        cut = buf.rfind(b"\n")
+        if cut < 0:
+            continue
+        whole, buf = buf[:cut + 1], buf[cut + 1:]
+        at = pos - len(buf) - len(whole)
+        for line in whole.splitlines(keepends=True):
+            at += len(line)
+            if hasher is not None:
+                hasher.update(line)          # a line at a time: a reader that stops at the head has hashed to it
+            yield line, at
+
+
+class Reader:
+    """The door's log, checked in its chain with the door's own code, one line at a time, in constant memory: only the
+    rows are handed to keep() (a tally), never held."""
+
+    def __init__(self, door_dir, door_src, keep):
+        self.door_dir = door_dir
+        self.mac, self.canon, self.genesis = door_code(door_src)
+        try:
+            with open(os.path.join(door_dir, "keys", "chain.key"), "rb") as f:   # read, never made
+                self.key = f.read()
+        except OSError as e:
+            raise CantTell("the door's chain key can't be read (%s)" % e.strerror)
+        if len(self.key) < 32:
+            raise CantTell("the door's chain key isn't one")
+        self.path = os.path.join(door_dir, "log", "events.jsonl")
+        self.keep = keep
+
+    def verify(self, f, start, end, prev, want, hasher, upto=None):
+        """Verify whole lines of f from start (the chain at prev, the next seq want) up to end, or through the row of
+        seq upto: (offset, prev, seq of the last row or want - 1, its ts)."""
+        offset, ts = start, None
+        if upto is not None and want > upto:
+            return offset, prev, want - 1, ts
+        for line, at in lines(f, start, end, hasher):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                raise CantTell("its chain doesn't check out (a line that isn't JSON at seq %d)" % want)
+            if not isinstance(r, dict) or r.get("seq") != want:
+                raise CantTell("its chain doesn't check out (a gap or reorder at seq %d)" % want)
+            if r.get("prev") != prev:
+                raise CantTell("its chain doesn't check out (a broken link at seq %d)" % want)
+            body = {k: v for k, v in r.items() if k != "h"}
+            if not hmac.compare_digest(str(r.get("h")), self.mac(self.key, prev, self.canon(body))):
+                raise CantTell("its chain doesn't check out (a bad mac at seq %d)" % want)
+            self.keep(r)
+            prev, want, offset, ts = r["h"], want + 1, at, r.get("ts")
+            if upto is not None and want > upto:
+                break                                    # the head read first: what comes after it is the next run's
+        return offset, prev, want - 1, ts
+
+    def head(self):
+        try:
+            with open(os.path.join(self.door_dir, "log", "head.json")) as f:
+                head = json.loads(f.read())
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            raise CantTell("the door's head.json can't be read")
+        if not isinstance(head, dict):
+            raise CantTell("the door's head.json isn't one")
+        hm = head.pop("mac", "")
+        if not hmac.compare_digest(str(hm), self.mac(self.key, "head", self.canon(head))):
+            raise CantTell("the door's head.json has a bad mac")
+        return head
+
+
+def state_path(state_dir, door_dir):
+    return os.path.join(state_dir, hashlib.sha256(os.path.realpath(door_dir).encode()).hexdigest()[:16] + ".json")
+
+
+def state_dir_ok(state_dir):
+    """True for a folder root's alone (made so if missing): anything else isn't trusted for the kept state."""
+    try:
+        os.makedirs(state_dir, mode=0o700, exist_ok=True)
+        st = os.stat(state_dir, follow_symlinks=False)
+    except OSError:
+        return False
+    import stat as S
+    return S.S_ISDIR(st.st_mode) and st.st_uid == os.geteuid() and not st.st_mode & 0o077
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(st, dict) and all(isinstance(st.get(k), int) for k in ("offset", "seq")) and \
+        all(isinstance(st.get(k), str) for k in ("h", "prefix_sha256"))
+    return st if ok and st["offset"] >= 0 else None
+
+
+def save_state(path, st):
+    """Atomically: a temp file in the same folder, flushed, renamed, the folder flushed. False if it couldn't be."""
+    d = os.path.dirname(path)
+    tmp = path + ".tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(st, f, sort_keys=True)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        dfd = os.open(d, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+        return True
+    except OSError:
+        return False
+
+
+def read_log(door_dir, door_src, state_dir, keep_window, note=lambda line: None):
+    """Verify the door's log, the new rows only when the part checked last time is byte for byte as it was; hand each
+    checked row to keep_window. Returns whether the kept state was saved; CantTell when the log doesn't check out."""
+    rd = Reader(door_dir, door_src, keep_window)
+    if not os.path.isfile(rd.path):
+        raise CantTell("the door has no event log")
+    trusted = state_dir_ok(state_dir)
+    spath = state_path(state_dir, door_dir)
+    st = load_state(spath) if trusted else None
+    if not trusted:
+        note("the kept state's folder %s isn't root's alone: the log is checked whole" % state_dir)
+    # the door's head first, then the log: the door writes a row, then its head, so every row the head names is in
+    # the log by now, and rows written meanwhile (after the head) are left for the next verdict (J16 low L1)
+    head = rd.head()
+    upto = head.get("seq") if head is not None else -1
+    if not isinstance(upto, int):
+        raise CantTell("the door's head.json names no row")
+    with open(rd.path, "rb") as f:
+        end = os.fstat(f.fileno()).st_size
+        if head is None and end:
+            raise CantTell("its chain doesn't check out (head missing)")
+        full = True
+        if st and st["offset"] <= end:
+            # the part checked last time, byte for byte (and the window's rows in it, when the window reaches back)
+            hasher = hashlib.sha256()
+            if keep_window.reaches(st.get("ts")):
+                # tallied now, and cleared below if these bytes aren't the ones checked before
+                for line, at in lines(f, 0, st["offset"], hasher):
+                    if keep_window.wants_line(line):
+                        try:
+                            keep_window(json.loads(line))
+                        except ValueError:
+                            # not what was checked before: the hash below won't match, and it is checked whole
+                            pass
+            else:
+                f.seek(0)
+                left = st["offset"]
+                while left:
+                    b = f.read(min(CHUNK, left))
+                    if not b:
+                        break
+                    hasher.update(b)
+                    left -= len(b)
+            if hasher.hexdigest() == st["prefix_sha256"]:
+                full = False
+                offset, prev, last, ts = st["offset"], st["h"], st["seq"], st.get("ts")
+            else:
+                note("the door's log isn't the one last checked (rotated, moved aside, rewritten): it is checked "
+                     "whole")
+        elif st:
+            note("the door's log is shorter than the part checked last time: it is checked whole")
+        if full:
+            keep_window.clear()
+            hasher = hashlib.sha256()
+            offset, prev, last, ts = 0, rd.genesis, -1, None
+        if st and not full and st["seq"] > upto:
+            raise CantTell("its chain doesn't check out (the head is behind what was checked before)")
+        offset, prev, last, ts2 = rd.verify(f, offset, end, prev, last + 1, hasher, upto)
+        ts = ts2 if ts2 is not None else ts
+        if last != upto:
+            raise CantTell("its chain doesn't check out (the log ends before its head, seq %d)" % upto)
+        if head is not None and head.get("h") != prev:
+            raise CantTell("its chain doesn't check out (the head isn't the last row)")
+    if not trusted:
+        return False
+    return save_state(spath, {"offset": offset, "seq": last, "h": prev, "ts": ts, "prefix_sha256": hasher.hexdigest(),
+                              "door_dir": os.path.realpath(door_dir)})
+
+
+class Window(Tally):
+    """The verdict's tally over the log as it is read: only the agent's lines are parsed for it."""
+
+    def __init__(self, agent, since, until, lanes, lookback):
+        Tally.__init__(self, agent, since, until, lanes, lookback)
+        self.needles = (('"agent":%s' % json.dumps(agent)).encode(), ('"agent":%s' % json.dumps(NO_AGENT)).encode())
+
+    def wants_line(self, line):
+        return self.needles[0] in line or self.needles[1] in line
+
+
+def main(argv):
+    if argv[:1] == ["--note-end"]:
+        q = argparse.ArgumentParser(prog="agent-verdict --note-end")
+        q.add_argument("unit")
+        q.add_argument("--end-dir", default=STATE_DIR)
+        q.add_argument("--systemctl", default="/usr/bin/systemctl", help=argparse.SUPPRESS)
+        try:
+            b = q.parse_args(argv[1:])
+        except SystemExit:
+            return 2
+        return note_end(b.unit, b.end_dir, b.systemctl)
+    p = argparse.ArgumentParser(prog="agent-verdict")
+    p.add_argument("--agent", required=True)
+    p.add_argument("--since", required=True, type=float)
+    p.add_argument("--until", required=True, type=float)
+    p.add_argument("--lanes", default="main", help="the harness's lanes at the door, comma-separated")
+    p.add_argument("--door-dir", default="/var/lib/trigpoint-door")
+    p.add_argument("--door-src", default="/opt/trigpoint-door/src")
+    p.add_argument("--state-dir", default=STATE_DIR)
+    p.add_argument("--unit", required=True, help="the agent's unit: its own end must be good too (J16 item 2)")
+    p.add_argument("--end-dir", default=STATE_DIR, help="where the unit's ExecStopPost noted its end (--note-end)")
+    p.add_argument("--systemctl", default="/usr/bin/systemctl", help=argparse.SUPPRESS)
+    try:
+        a = p.parse_args(argv)
+    except SystemExit:
+        return 2
+    if a.until < a.since:
+        print("can't tell: the run ends before it starts")
+        return 2
+    notes = []
+    try:
+        window, peer = door_quota(a.door_src)
+        lookback = max(window, peer) + MARGIN_S
+        win = Window(a.agent, a.since, a.until, tuple(x for x in a.lanes.split(",") if x), lookback)
+        saved = read_log(a.door_dir, a.door_src, a.state_dir, win, notes.append)
+    except CantTell as e:
+        for n in notes:
+            sys.stderr.write("agent-verdict: %s\n" % n)
+        print("can't tell: the door's log can't be read (%s)" % e)
+        return 2
+    except OSError as e:
+        print("can't tell: the door's log can't be read (%s)" % e.strerror)
+        return 2
+    for n in notes:
+        sys.stderr.write("agent-verdict: %s\n" % n)
+    if not saved:
+        sys.stderr.write("agent-verdict: what was checked couldn't be kept (%s): the next verdict verifies the log "
+                         "whole again\n" % a.state_dir)
+    code, line = win.result()
+    why = unit_end(a.unit, a.since, a.until, a.end_dir, a.systemctl)
+    if why:
+        # both judges must say good: the door's record, and the unit's own end (agent-watch's verdict); the door's
+        # failure is named first when both fail
+        line = "%s; and the unit's own end wasn't good: %s" % (line, why) if code else \
+            "the unit's own end wasn't good: %s; the door's record: %s" % (why, line)
+        code = code or 6
+    print(line)
+    return code
+
+def run(argv):
+    """main, and never a traceback for an exit: anything unexpected is "can't tell" (2), with a line (J17 low L3)."""
+    try:
+        return main(argv)
+    except Exception as e:                               # noqa: BLE001 (the verdict's exits are 0, 2-6, never 1)
+        print("can't tell: agent-verdict met something it didn't expect (%s: %s)" % (type(e).__name__,
+                                                                                    str(e)[:160]))
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(run(sys.argv[1:]))

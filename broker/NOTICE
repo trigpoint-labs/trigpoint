@@ -1,0 +1,6 @@
+Trigpoint broker
+Copyright 2026 Samuel Wright
+
+This part includes GitHub's MCP server's tool snapshots (tests/fixtures) and the map made from them
+(maps/github.json), under their own licences: the release's THIRD_PARTY.md lists each, with where its licence text
+is.

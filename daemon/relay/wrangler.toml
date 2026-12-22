@@ -1,0 +1,19 @@
+# Not deployed. Deploying needs the owner's Cloudflare account and the owner's go-ahead.
+name = "trigpoint-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# On the owner's go-ahead: the phone page's host carries the relay under /relay/.
+# routes = [{ pattern = "app.trigpoint.xyz/relay/*", zone_name = "trigpoint.xyz" }]
+
+[[durable_objects.bindings]]
+name = "MAILBOX"
+class_name = "Mailbox"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Mailbox"]
+
+[observability]
+enabled = true
+# Logs carry status codes and timings only. The Worker never logs a body.

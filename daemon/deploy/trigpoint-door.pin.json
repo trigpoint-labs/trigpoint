@@ -1,0 +1,8 @@
+{"what": "trigpoint-door (the agent's route to its model): this release's own door/ folder, pinned by its tree id (git rev-parse HEAD:door); the door has no repository of its own. daemon/tools/repin_door.py writes this file",
+ "pinned_by": "the tree id, not a commit: it is the same in whichever commit holds door/, so the release's own commit, made at publication, doesn't change it",
+ "tree": "b171c80ad255948ab22629e6acf4c7e09f56eeb1",
+ "archive": "git -c tar.umask=0002 archive --format=tar --mtime=1970-01-01T00:00:00Z --prefix=trigpoint-door/ b171c80ad255948ab22629e6acf4c7e09f56eeb1",
+ "archive_sha256": "0ca6133ecbe3949d8665f6b2ef7623c95bfe3fd7207df6d74f702710567aba4f",
+ "archive_git": "2.43",
+ "archive_note": "the archive's sha256 as git 2.43 makes it (--mtime needs git 2.40 or later: without it, git archive of a tree stamps each file with the clock's time); with another git, check the tree id instead",
+ "runs_with": "python3 3.11 or later, standard library only: no pip, no venv, nothing fetched"}
