@@ -73,9 +73,12 @@ jobs:
           for part in disc daemon door broker; do
             git archive --format=tar.gz --prefix="trigpoint-$part/" -o "dist/trigpoint-$part-$TAG.tar.gz" \
               "$GITHUB_SHA:$part"
-            # each part's archive carries its own licences: Apache-2.0 for code, CC BY 4.0 for documents
+            # each part's archive carries its own licences: Apache-2.0 for code, CC BY 4.0 for documents.
+            # List it to a file first: `tar | grep -q` stops reading early, tar then fails on the closed pipe, and
+            # pipefail reads that as a missing file.
+            tar -tzf "dist/trigpoint-$part-$TAG.tar.gz" > "$RUNNER_TEMP/files-$part.txt"
             for f in LICENSE LICENSE-docs NOTICE; do
-              if ! tar -tzf "dist/trigpoint-$part-$TAG.tar.gz" | grep -qx "trigpoint-$part/$f"; then
+              if ! grep -qx "trigpoint-$part/$f" "$RUNNER_TEMP/files-$part.txt"; then
                 echo "::error::trigpoint-$part-$TAG.tar.gz has no $f"; exit 1
               fi
             done
